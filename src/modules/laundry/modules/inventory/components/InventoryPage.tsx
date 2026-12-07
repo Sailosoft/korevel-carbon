@@ -1,0 +1,150 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Stack from "@mui/material/Stack";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import Typography from "@mui/material/Typography";
+import type { Item } from "../../../db/types";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { PageHeader } from "../../../shared/components/PageHeader";
+import {
+  useServiceConsumables,
+  useServices,
+} from "../../catalog/hooks/useCatalog";
+import { groupConsumablesByService } from "../../catalog/services/catalogStats";
+import type { SelectOption } from "../../catalog/types";
+import {
+  useOrderNumberMap,
+  useStockItems,
+  useStockMovements,
+  useStockRows,
+} from "../hooks/useInventory";
+import type { InventoryTab, MovementFilters, StockRow } from "../types";
+import { MovementsTable } from "./MovementsTable";
+import { MovementsToolbar } from "./MovementsToolbar";
+import { RecipesPanel } from "./RecipesPanel";
+import { StockActionDialog } from "./StockActionDialog";
+import { StockTable } from "./StockTable";
+
+type ActionState = {
+  mode: "restock" | "adjust";
+  item: Item;
+};
+
+export function InventoryPage() {
+  const stockRows = useStockRows();
+  const items = useStockItems();
+  const movements = useStockMovements();
+  const orderNumbers = useOrderNumberMap();
+  const services = useServices();
+  const consumables = useServiceConsumables();
+
+  const [tab, setTab] = useState<InventoryTab>("stock");
+  const [action, setAction] = useState<ActionState | null>(null);
+  const [filters, setFilters] = useState<MovementFilters>({
+    itemId: null,
+    type: null,
+    search: "",
+  });
+  const debouncedSearch = useDebouncedValue(filters.search, 200);
+
+  const itemsById = useMemo(
+    () => new Map<string, Item>((items ?? []).map((item) => [item.id, item])),
+    [items],
+  );
+
+  const itemOptions = useMemo<SelectOption[]>(
+    () =>
+      (items ?? []).map((item) => ({
+        value: item.id,
+        label: item.sku ? `${item.sku} — ${item.name}` : item.name,
+      })),
+    [items],
+  );
+
+  const consumablesByService = useMemo(
+    () => groupConsumablesByService(consumables ?? []),
+    [consumables],
+  );
+
+  const movementRows = useMemo(() => {
+    const needle = debouncedSearch.trim().toLowerCase();
+    return (movements ?? []).filter((movement) => {
+      if (filters.itemId !== null && movement.itemId !== filters.itemId) return false;
+      if (filters.type !== null && movement.type !== filters.type) return false;
+      if (needle === "") return true;
+      const item = itemsById.get(movement.itemId);
+      return [item?.name ?? "", item?.sku ?? "", movement.note ?? ""].some((value) =>
+        value.toLowerCase().includes(needle),
+      );
+    });
+  }, [movements, filters.itemId, filters.type, debouncedSearch, itemsById]);
+
+  const lowStockCount = (stockRows ?? []).filter((row) => row.low).length;
+
+  const handleRestock = (row: StockRow) => setAction({ mode: "restock", item: row.item });
+  const handleAdjust = (row: StockRow) => setAction({ mode: "adjust", item: row.item });
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader
+        title="Inventory"
+        subtitle="Physical stock, the append-only movement ledger, and the recipes each service consumes."
+      />
+      <Tabs
+        value={tab}
+        onChange={(_event, value: InventoryTab) => setTab(value)}
+        sx={{ borderBottom: 1, borderColor: "divider" }}
+      >
+        <Tab value="stock" label="Stock" />
+        <Tab value="movements" label="Movements" />
+        <Tab value="recipes" label="Recipes" />
+      </Tabs>
+
+      {tab === "stock" ? (
+        <>
+          <Typography variant="body2" color="text.secondary">
+            {stockRows?.length ?? 0} item(s) tracked · {lowStockCount} at or below the reorder level
+          </Typography>
+          <StockTable
+            rows={stockRows ?? []}
+            loading={stockRows === undefined}
+            onRestock={handleRestock}
+            onAdjust={handleAdjust}
+          />
+        </>
+      ) : null}
+
+      {tab === "movements" ? (
+        <>
+          <MovementsToolbar filters={filters} itemOptions={itemOptions} onFiltersChange={setFilters} />
+          <MovementsTable
+            rows={movementRows}
+            itemsById={itemsById}
+            orderNumberById={orderNumbers ?? new Map()}
+            loading={movements === undefined || items === undefined || orderNumbers === undefined}
+          />
+          <Typography variant="body2" color="text.secondary">
+            {movementRows.length} of {movements?.length ?? 0} movements shown
+          </Typography>
+        </>
+      ) : null}
+
+      {tab === "recipes" ? (
+        <RecipesPanel
+          services={services ?? []}
+          consumablesByService={consumablesByService}
+          itemsById={itemsById}
+        />
+      ) : null}
+
+      <StockActionDialog
+        open={action !== null}
+        mode={action?.mode ?? "restock"}
+        item={action?.item ?? null}
+        onClose={() => setAction(null)}
+      />
+    </Stack>
+  );
+}

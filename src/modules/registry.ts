@@ -29,4 +29,11 @@ export const APP_REGISTRY: AppDescriptor[] = [
     href: "/modules/glassglow-erp",
     status: "available",
   },
+  {
+    id: "laundry",
+    name: "Laundry Ops",
+    description: "Offline-first laundry orders, catalog, stock, and payments.",
+    href: "/modules/laundry",
+    status: "available",
+  },
 ];

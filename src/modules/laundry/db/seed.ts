@@ -1,0 +1,80 @@
+import { laundryDb } from "./database";
+import {
+  SEED_APPLIED_DISCOUNTS,
+  SEED_CUSTOMER_CONTACTS,
+  SEED_CUSTOMERS,
+  SEED_DISCOUNT_ITEMS,
+  SEED_DISCOUNT_SERVICES,
+  SEED_DISCOUNTS,
+  SEED_ITEMS,
+  SEED_ORDER_LINES,
+  SEED_ORDERS,
+  SEED_PAYMENTS,
+  SEED_REFUNDS,
+  SEED_SERVICE_CONSUMABLES,
+  SEED_SERVICES,
+  SEED_STOCK_MOVEMENTS,
+} from "./seedData";
+
+let seedInFlight: Promise<void> | null = null;
+
+/**
+ * Seeds the demo dataset exactly once. Concurrent callers (multiple mounts,
+ * StrictMode) share the same promise; failures allow a retry.
+ */
+export function seedIfEmpty(): Promise<void> {
+  if (!seedInFlight) {
+    seedInFlight = runSeed().catch((error) => {
+      seedInFlight = null;
+      throw error;
+    });
+  }
+  return seedInFlight;
+}
+
+async function runSeed(): Promise<void> {
+  await laundryDb.open();
+  const [customerCount, serviceCount, itemCount, orderCount] = await Promise.all([
+    laundryDb.customers.count(),
+    laundryDb.services.count(),
+    laundryDb.items.count(),
+    laundryDb.orders.count(),
+  ]);
+  if (customerCount > 0 || serviceCount > 0 || itemCount > 0 || orderCount > 0) return;
+
+  await laundryDb.transaction(
+    "rw",
+    [
+      laundryDb.customers,
+      laundryDb.customerContacts,
+      laundryDb.services,
+      laundryDb.serviceConsumables,
+      laundryDb.items,
+      laundryDb.orders,
+      laundryDb.orderLines,
+      laundryDb.discounts,
+      laundryDb.discountServices,
+      laundryDb.discountItems,
+      laundryDb.appliedDiscounts,
+      laundryDb.payments,
+      laundryDb.refunds,
+      laundryDb.stockMovements,
+    ],
+    async () => {
+      await laundryDb.customers.bulkPut(SEED_CUSTOMERS);
+      await laundryDb.customerContacts.bulkPut(SEED_CUSTOMER_CONTACTS);
+      await laundryDb.services.bulkPut(SEED_SERVICES);
+      await laundryDb.serviceConsumables.bulkPut(SEED_SERVICE_CONSUMABLES);
+      await laundryDb.items.bulkPut(SEED_ITEMS);
+      await laundryDb.discounts.bulkPut(SEED_DISCOUNTS);
+      await laundryDb.discountServices.bulkPut(SEED_DISCOUNT_SERVICES);
+      await laundryDb.discountItems.bulkPut(SEED_DISCOUNT_ITEMS);
+      await laundryDb.orders.bulkPut(SEED_ORDERS);
+      await laundryDb.orderLines.bulkPut(SEED_ORDER_LINES);
+      await laundryDb.appliedDiscounts.bulkPut(SEED_APPLIED_DISCOUNTS);
+      await laundryDb.payments.bulkPut(SEED_PAYMENTS);
+      await laundryDb.refunds.bulkPut(SEED_REFUNDS);
+      await laundryDb.stockMovements.bulkPut(SEED_STOCK_MOVEMENTS);
+    },
+  );
+}
