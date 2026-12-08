@@ -14,7 +14,7 @@ import type { Order, OrderLine } from "../../../db/types";
 import { DEFAULT_TAX_RATE, formatMoneyInput, parseMoneyToMinor } from "../../../lib/money";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
-import { useActiveItems, useActiveServices } from "../../catalog/hooks/useCatalog";
+import { useItemOptions, useServiceOptions } from "../../catalog/hooks/useCatalog";
 import { addLine, updateLine } from "../services/lineService";
 import type { LineInput } from "../types";
 
@@ -62,8 +62,8 @@ type LineDialogProps = {
 
 export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
   const notify = useUiStore((state) => state.notify);
-  const services = useActiveServices();
-  const items = useActiveItems();
+  const services = useServiceOptions();
+  const items = useItemOptions();
   const [form, setForm] = useState<FormState>(() => buildForm(line));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

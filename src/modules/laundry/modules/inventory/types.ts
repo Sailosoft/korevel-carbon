@@ -1,4 +1,5 @@
 import type { Item, Order, OrderLine, ServiceConsumable, StockMovementType } from "../../db/types";
+import type { StatusTone } from "../../shared/components/StatusChip";
 
 export type InventoryTab = "stock" | "movements" | "recipes";
 
@@ -36,6 +37,19 @@ export const STOCK_MOVEMENT_LABEL: Record<StockMovementType, string> = {
   Adjustment: "Adjustment",
   Restock: "Restock",
 };
+
+export const STOCK_MOVEMENT_TONE: Record<StockMovementType, StatusTone> = {
+  Reservation: "neutral",
+  Release: "neutral",
+  ServiceConsumption: "info",
+  Sale: "primary",
+  Adjustment: "warning",
+  Restock: "success",
+};
+
+export function movementTone(type: StockMovementType): StatusTone {
+  return STOCK_MOVEMENT_TONE[type];
+}
 
 export const STOCK_MOVEMENT_TYPES: readonly StockMovementType[] = [
   "Restock",

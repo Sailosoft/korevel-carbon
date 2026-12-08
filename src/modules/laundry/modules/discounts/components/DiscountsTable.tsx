@@ -17,7 +17,6 @@ import {
 } from "../services/discountStats";
 import {
   DISCOUNT_SCOPE_LABEL,
-  DISCOUNT_TYPE_LABEL,
   type DiscountTargets,
 } from "../types";
 

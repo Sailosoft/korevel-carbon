@@ -8,7 +8,7 @@ import {
   GridActionsCellItem,
   type GridColDef,
 } from "@mui/x-data-grid";
-import { formatCount, formatQuantity } from "../../../lib/format";
+import { formatQuantity } from "../../../lib/format";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { StatusChip } from "../../../shared/components/StatusChip";

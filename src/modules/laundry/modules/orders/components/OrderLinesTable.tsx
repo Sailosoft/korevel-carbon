@@ -13,7 +13,6 @@ import { formatCount } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { SectionCard } from "../../../shared/components/SectionCard";
-import { StatusChip } from "../../../shared/components/StatusChip";
 import { LINE_TYPE_LABEL, nextLineStatus } from "../types";
 import { LineStatusChip } from "./OrderChips";
 

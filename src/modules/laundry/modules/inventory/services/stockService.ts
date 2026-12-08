@@ -230,7 +230,7 @@ export async function completeServiceLine(lineId: string): Promise<void> {
       }
 
       const overrideUsed = new Map<string, boolean>();
-      for (const [itemId, quantity] of required) {
+      for (const itemId of required.keys()) {
         const item = await laundryDb.items.get(itemId);
         if (!item) {
           throw new Error("A recipe item no longer exists.");
