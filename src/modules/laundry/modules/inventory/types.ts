@@ -1,4 +1,11 @@
-import type { Item, Order, OrderLine, ServiceConsumable, StockMovementType } from "../../db/types";
+import type {
+  Item,
+  Order,
+  OrderLine,
+  OrderLineConsumable,
+  ServiceConsumable,
+  StockMovementType,
+} from "../../db/types";
 import type { StatusTone } from "../../shared/components/StatusChip";
 
 export type InventoryTab = "stock" | "movements" | "recipes";
@@ -62,7 +69,15 @@ export const STOCK_MOVEMENT_TYPES: readonly StockMovementType[] = [
 
 export type ReservationLine = Pick<
   OrderLine,
-  "orderId" | "lineType" | "serviceId" | "status" | "consumptionPostedAt" | "count" | "deletedAt"
+  | "id"
+  | "orderId"
+  | "lineType"
+  | "serviceId"
+  | "status"
+  | "consumptionPostedAt"
+  | "consumablesSnapshotAt"
+  | "count"
+  | "deletedAt"
 >;
 
 export type ReservationOrder = Pick<Order, "id" | "status" | "deletedAt">;
@@ -77,4 +92,5 @@ export type ReservedSource = {
   orders: ReservationOrder[];
   lines: ReservationLine[];
   consumables: Pick<ServiceConsumable, "serviceId" | "itemId" | "quantity">[];
+  lineConsumables: Pick<OrderLineConsumable, "orderLineId" | "itemId" | "quantity">[];
 };

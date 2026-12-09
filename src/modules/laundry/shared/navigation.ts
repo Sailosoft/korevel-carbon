@@ -1,6 +1,8 @@
 import type { Route } from "next";
 import type { SvgIconComponent } from "@mui/icons-material";
+import BadgeOutlined from "@mui/icons-material/BadgeOutlined";
 import DryCleaningOutlined from "@mui/icons-material/DryCleaningOutlined";
+import FactCheckOutlined from "@mui/icons-material/FactCheckOutlined";
 import Inventory2Outlined from "@mui/icons-material/Inventory2Outlined";
 import LocalOfferOutlined from "@mui/icons-material/LocalOfferOutlined";
 import PaymentsOutlined from "@mui/icons-material/PaymentsOutlined";
@@ -27,7 +29,9 @@ export const LAUNDRY_NAV_GROUPS: readonly LaundryNavGroup[] = [
     label: "Operations",
     items: [
       { label: "Orders", href: "/modules/laundry/orders", icon: ReceiptLongOutlined },
+      { label: "Fulfillment", href: "/modules/laundry/fulfillment", icon: FactCheckOutlined },
       { label: "Customers", href: "/modules/laundry/customers", icon: PeopleOutlined },
+      { label: "Employees", href: "/modules/laundry/employees", icon: BadgeOutlined },
     ],
   },
   {

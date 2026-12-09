@@ -1,4 +1,4 @@
-import type { Customer, CustomerContact } from "../../../db/types";
+import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import type { CustomerFilters } from "../types";
 
 export function sortCustomersByName(customers: Customer[]): Customer[] {
@@ -44,6 +44,38 @@ export function groupContactsByCustomer(
 export function mainContactOf(contacts: CustomerContact[] | undefined): CustomerContact | null {
   if (!contacts || contacts.length === 0) return null;
   return contacts.find((contact) => contact.isMain) ?? contacts[0];
+}
+
+export function groupAddressesByCustomer(
+  addresses: CustomerAddress[],
+): Map<string, CustomerAddress[]> {
+  const grouped = new Map<string, CustomerAddress[]>();
+  for (const address of addresses) {
+    const list = grouped.get(address.customerId);
+    if (list) {
+      list.push(address);
+    } else {
+      grouped.set(address.customerId, [address]);
+    }
+  }
+  for (const list of grouped.values()) {
+    list.sort((a, b) => {
+      if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
+  }
+  return grouped;
+}
+
+export function primaryAddressOf(
+  addresses: CustomerAddress[] | undefined,
+): CustomerAddress | null {
+  if (!addresses || addresses.length === 0) return null;
+  return addresses.find((address) => address.isPrimary) ?? addresses[0];
+}
+
+export function addressLabel(address: CustomerAddress): string {
+  return [address.line1, address.city].filter((part) => part !== "").join(", ");
 }
 
 export function customerLabel(customer: Customer): string {

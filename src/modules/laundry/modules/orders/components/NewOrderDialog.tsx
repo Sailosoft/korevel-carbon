@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
-import FormControl from "@mui/material/FormControl";
-import InputLabel from "@mui/material/InputLabel";
-import MenuItem from "@mui/material/MenuItem";
-import Select from "@mui/material/Select";
+import Autocomplete from "@mui/material/Autocomplete";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
 import type { Route } from "next";
 import { FormDialog } from "../../../shared/components/FormDialog";
-import { useCustomerOptions } from "../../customers/hooks/useCustomers";
+import { useCustomerOptions, usePrimaryCustomerAddress } from "../../customers/hooks/useCustomers";
+import { addressLabel } from "../../customers/services/customerStats";
+import type { CustomerOption } from "../../customers/types";
 import { createDraft } from "../services/orderService";
 
 type NewOrderDialogProps = {
@@ -20,7 +22,8 @@ type NewOrderDialogProps = {
 export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
   const router = useRouter();
   const customers = useCustomerOptions();
-  const [customerId, setCustomerId] = useState("");
+  const [selected, setSelected] = useState<CustomerOption | null>(null);
+  const primaryAddress = usePrimaryCustomerAddress(selected?.value ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -28,7 +31,7 @@ export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
   if (previous !== open) {
     setPrevious(open);
     if (open) {
-      setCustomerId("");
+      setSelected(null);
       setError(null);
     }
   }
@@ -38,7 +41,7 @@ export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
     setSaving(true);
     setError(null);
     try {
-      const order = await createDraft(customerId);
+      const order = await createDraft(selected?.value ?? "");
       onClose();
       router.push(`/modules/laundry/orders/${order.id}` as Route);
     } catch (cause) {
@@ -55,7 +58,7 @@ export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
       open={open}
       onClose={onClose}
       title="New order"
-      description="Pick a customer. This creates a draft you can fill with service and item lines."
+      description="Search for a customer. This creates a draft you can fill with service and item lines."
       error={error}
       busy={saving}
       confirmLabel="Create draft"
@@ -65,26 +68,45 @@ export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
       {customers !== undefined && customers.length === 0 ? (
         <Alert severity="info">Add a customer before creating an order.</Alert>
       ) : null}
-      <FormControl fullWidth size="small" required>
-        <InputLabel id="new-order-customer-label">Customer</InputLabel>
-        <Select
-          labelId="new-order-customer-label"
-          label="Customer"
-          displayEmpty
-          value={customerId}
-          disabled={!hasCustomers}
-          onChange={(event) => setCustomerId(String(event.target.value))}
-        >
-          <MenuItem value="" disabled>
-            <em>Select a customer</em>
-          </MenuItem>
-          {(customers ?? []).map((option) => (
-            <MenuItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuItem>
-          ))}
-        </Select>
-      </FormControl>
+      <Autocomplete
+        options={customers ?? []}
+        value={selected}
+        onChange={(_event, value) => setSelected(value)}
+        getOptionLabel={(option) => option.label}
+        isOptionEqualToValue={(option, value) => option.value === value.value}
+        filterOptions={(options, state) => {
+          const needle = state.inputValue.trim().toLowerCase();
+          if (needle === "") return options;
+          return options.filter((option) => option.label.toLowerCase().includes(needle));
+        }}
+        noOptionsText="No customers match your search"
+        disabled={!hasCustomers}
+        autoHighlight
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            label="Customer"
+            placeholder="Type a customer name"
+            size="small"
+            required
+            autoFocus
+          />
+        )}
+      />
+      {selected && primaryAddress ? (
+        <Stack spacing={0.25}>
+          <Typography variant="caption" color="text.secondary">
+            Primary address
+          </Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {addressLabel(primaryAddress)}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {primaryAddress.label}
+            {primaryAddress.postalCode ? ` · ${primaryAddress.postalCode}` : ""}
+          </Typography>
+        </Stack>
+      ) : null}
     </FormDialog>
   );
 }

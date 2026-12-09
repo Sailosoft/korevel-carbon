@@ -5,6 +5,7 @@ import { CURRENCY } from "../../../lib/money";
 import { assertCurrency } from "../../../lib/validation";
 import type { OrderHeaderInput } from "../types";
 import { generateOrderNumber } from "./orderNumber";
+import { recordOrderEvent } from "./orderEventService";
 import { recalculateOrderWithin } from "./orderTotalsService";
 
 const CANCELLABLE_STATUSES = new Set(["Draft", "Pending", "Confirmed"]);
@@ -34,7 +35,7 @@ function assertLineShape(line: OrderLine): void {
 }
 
 export async function createDraft(customerId: string): Promise<Order> {
-  return laundryDb.transaction(
+  const order = await laundryDb.transaction(
     "rw",
     laundryDb.customers,
     laundryDb.orders,
@@ -45,7 +46,7 @@ export async function createDraft(customerId: string): Promise<Order> {
       }
 
       const now = new Date().toISOString();
-      const order: Order = {
+      const next: Order = {
         id: newId(ID_PREFIX.order),
         orderNumber: await generateOrderNumber(),
         customerId: customer.id,
@@ -65,17 +66,24 @@ export async function createDraft(customerId: string): Promise<Order> {
         updatedAt: now,
         deletedAt: null,
       };
-      await laundryDb.orders.add(order);
-      return order;
+      await laundryDb.orders.add(next);
+      return { order: next, customerName: customer.name };
     },
   );
+
+  await recordOrderEvent(
+    order.order.id,
+    "OrderCreated",
+    `Order created for ${order.customerName}.`,
+  );
+  return order.order;
 }
 
 export async function updateOrderHeader(
   orderId: string,
   input: OrderHeaderInput,
 ): Promise<Order> {
-  return laundryDb.transaction(
+  const updated = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -121,10 +129,13 @@ export async function updateOrderHeader(
       return result.order;
     },
   );
+
+  await recordOrderEvent(orderId, "OrderUpdated", "Order details updated.");
+  return updated;
 }
 
 export async function placeOrder(orderId: string): Promise<Order> {
-  return laundryDb.transaction(
+  const result = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -160,9 +171,9 @@ export async function placeOrder(orderId: string): Promise<Order> {
         assertLineShape(line);
       }
 
-      const result = await recalculateOrderWithin(orderId);
+      const recalculated = await recalculateOrderWithin(orderId);
       const uniqueDiscountIds = Array.from(
-        new Set(result.appliedDiscounts.map((application) => application.discountId)),
+        new Set(recalculated.appliedDiscounts.map((application) => application.discountId)),
       );
       const now = new Date().toISOString();
       for (const discountId of uniqueDiscountIds) {
@@ -180,15 +191,18 @@ export async function placeOrder(orderId: string): Promise<Order> {
         });
       }
 
-      const placed: Order = { ...result.order, status: "Pending", updatedAt: now };
+      const placed: Order = { ...recalculated.order, status: "Pending", updatedAt: now };
       await laundryDb.orders.put(placed);
       return placed;
     },
   );
+
+  await recordOrderEvent(orderId, "OrderPlaced", "Order placed.");
+  return result;
 }
 
 export async function confirmOrder(orderId: string): Promise<Order> {
-  return laundryDb.transaction("rw", laundryDb.orders, async () => {
+  const confirmed = await laundryDb.transaction("rw", laundryDb.orders, async () => {
     const order = await laundryDb.orders.get(orderId);
     if (!order || order.deletedAt !== null) {
       throw new Error("This order no longer exists.");
@@ -206,10 +220,13 @@ export async function confirmOrder(orderId: string): Promise<Order> {
     await laundryDb.orders.put(confirmed);
     return confirmed;
   });
+
+  await recordOrderEvent(orderId, "OrderConfirmed", "Order confirmed.");
+  return confirmed;
 }
 
 export async function fulfillOrder(orderId: string): Promise<Order> {
-  return laundryDb.transaction("rw", laundryDb.orders, laundryDb.orderLines, async () => {
+  const fulfilled = await laundryDb.transaction("rw", laundryDb.orders, laundryDb.orderLines, async () => {
     const order = await laundryDb.orders.get(orderId);
     if (!order || order.deletedAt !== null) {
       throw new Error("This order no longer exists.");
@@ -242,12 +259,15 @@ export async function fulfillOrder(orderId: string): Promise<Order> {
     await laundryDb.orders.put(fulfilled);
     return fulfilled;
   });
+
+  await recordOrderEvent(orderId, "OrderFulfilled", "Order fulfilled.");
+  return fulfilled;
 }
 
 export async function cancelOrder(
   orderId: string,
 ): Promise<{ order: Order; stockPosted: boolean }> {
-  return laundryDb.transaction(
+  const result = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -317,6 +337,15 @@ export async function cancelOrder(
       return { order: cancelled, stockPosted };
     },
   );
+
+  await recordOrderEvent(
+    orderId,
+    "OrderCancelled",
+    result.stockPosted
+      ? "Order cancelled. Stock was already posted."
+      : "Order cancelled.",
+  );
+  return result;
 }
 
 export async function deleteOrder(orderId: string): Promise<void> {
@@ -331,4 +360,5 @@ export async function deleteOrder(orderId: string): Promise<void> {
     const now = new Date().toISOString();
     await laundryDb.orders.put({ ...order, deletedAt: now, updatedAt: now });
   });
+  await recordOrderEvent(orderId, "OrderUpdated", "Order deleted.");
 }

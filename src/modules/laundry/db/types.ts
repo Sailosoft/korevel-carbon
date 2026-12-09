@@ -53,6 +53,73 @@ export interface CustomerContact {
   updatedAt: string;
 }
 
+export interface CustomerAddress {
+  id: string;
+  customerId: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string | null;
+  postalCode: string | null;
+  notes: string | null;
+  isPrimary: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Employee {
+  id: string;
+  name: string;
+  role: string | null;
+  phone: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface OrderEmployee {
+  id: string;
+  orderId: string;
+  employeeId: string;
+  createdAt: string;
+}
+
+export type OrderEventType =
+  | "OrderCreated"
+  | "OrderUpdated"
+  | "OrderPlaced"
+  | "OrderConfirmed"
+  | "OrderFulfilled"
+  | "OrderCancelled"
+  | "LineAdded"
+  | "LineUpdated"
+  | "LineRemoved"
+  | "LineStatusChanged"
+  | "PaymentCollected"
+  | "RefundIssued"
+  | "DiscountApplied"
+  | "DiscountRemoved"
+  | "EmployeesAssigned";
+
+export interface OrderEvent {
+  id: string;
+  orderId: string;
+  type: OrderEventType;
+  message: string;
+  createdAt: string;
+}
+
+export interface OrderLineConsumable {
+  id: string;
+  orderLineId: string;
+  itemId: string;
+  quantity: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Service {
   id: string;
   sku?: string;
@@ -131,6 +198,7 @@ export interface OrderLine {
   currency: string;
   status: OrderLineStatus;
   consumptionPostedAt: string | null;
+  consumablesSnapshotAt?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

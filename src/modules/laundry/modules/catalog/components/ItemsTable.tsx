@@ -4,15 +4,16 @@ import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
+import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { Item } from "../../../db/types";
 import { formatCount, formatQuantity } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { StatusChip } from "../../../shared/components/StatusChip";
 import { ITEM_UNIT_LABEL } from "../types";
@@ -48,8 +49,12 @@ export function ItemsTable({
     {
       field: "sku",
       headerName: "SKU",
-      width: 130,
-      valueFormatter: (value) => (value ? String(value) : "—"),
+      width: 140,
+      renderCell: (params) => (
+        <ClickableCell onClick={() => onEdit(params.row)} title="Open item">
+          {params.row.sku ?? "—"}
+        </ClickableCell>
+      ),
     },
     {
       field: "name",
@@ -57,10 +62,10 @@ export function ItemsTable({
       flex: 1,
       minWidth: 200,
       renderCell: (params) => (
-        <Stack spacing={0} sx={{ justifyContent: "center", height: "100%" }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        <Stack spacing={0} sx={{ justifyContent: "center", height: "100%", minWidth: 0 }}>
+          <ClickableCell onClick={() => onEdit(params.row)} title="Open item">
             {params.row.name}
-          </Typography>
+          </ClickableCell>
           {usageCounts.get(params.row.id) ? (
             <Typography variant="caption" color="text.secondary">
               Used in {usageCounts.get(params.row.id)} recipe(s)
@@ -86,14 +91,14 @@ export function ItemsTable({
     {
       field: "stockQuantity",
       headerName: "On hand",
-      width: 140,
+      width: 160,
       renderCell: (params) => (
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center", height: "100%" }}>
+        <GridCell>
           <Typography variant="body2">
             {formatQuantity(params.row.stockQuantity, ITEM_UNIT_LABEL[params.row.unit])}
           </Typography>
           {isLowStock(params.row) ? <StatusChip label="Low" tone="warning" variant="outlined" /> : null}
-        </Stack>
+        </GridCell>
       ),
     },
     {
@@ -109,40 +114,40 @@ export function ItemsTable({
       field: "isActive",
       headerName: "Active",
       width: 100,
+      align: "center",
+      headerAlign: "center",
       renderCell: (params) => (
-        <Switch
-          size="small"
-          checked={params.row.isActive}
-          onChange={() => onToggleActive(params.row)}
-        />
+        <GridCell justify="center">
+          <Switch
+            size="small"
+            checked={params.row.isActive}
+            onChange={() => onToggleActive(params.row)}
+          />
+        </GridCell>
       ),
     },
     {
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 140,
+      width: 100,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => [
-        <GridActionsCellItem
-          key="edit"
-          label="Edit"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
-              Edit
-            </Typography>
-          }
-          onClick={() => onEdit(params.row)}
-        />,
-        <GridActionsCellItem
-          key="archive"
-          label="Archive"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "error.main" }}>
-              Archive
-            </Typography>
-          }
-          onClick={() => onArchive(params.row)}
-        />,
+        buildGridAction({
+          key: "edit",
+          label: "Edit",
+          icon: EditOutlinedIcon,
+          color: "primary.main",
+          onClick: () => onEdit(params.row),
+        }),
+        buildGridAction({
+          key: "archive",
+          label: "Archive",
+          icon: ArchiveOutlinedIcon,
+          color: "error.main",
+          onClick: () => onArchive(params.row),
+        }),
       ],
     },
   ];

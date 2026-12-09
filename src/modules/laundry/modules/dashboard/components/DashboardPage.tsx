@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import Box from "@mui/material/Box";
@@ -8,7 +9,10 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Divider from "@mui/material/Divider";
 import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import { BarChart } from "@mui/x-charts/BarChart";
 import { formatQuantity } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
 import { EmptyState } from "../../../shared/components/EmptyState";
@@ -18,7 +22,8 @@ import { StatCard } from "../../../shared/components/StatCard";
 import { ITEM_UNIT_LABEL } from "../../catalog/types";
 import { OrderStatusChip } from "../../orders/components/OrderChips";
 import { ORDER_STATUSES, ORDER_STATUS_LABEL } from "../../orders/types";
-import { useDashboardData } from "../hooks/useDashboard";
+import { useDashboardData, useDashboardTrend } from "../hooks/useDashboard";
+import type { TrendPeriod } from "../services/dashboardStats";
 
 const QUICK_LINKS: { label: string; href: Route }[] = [
   { label: "Orders", href: "/modules/laundry/orders" },
@@ -31,6 +36,8 @@ const QUICK_LINKS: { label: string; href: Route }[] = [
 
 export function DashboardPage() {
   const data = useDashboardData();
+  const [period, setPeriod] = useState<TrendPeriod>("today");
+  const trend = useDashboardTrend(period);
 
   return (
     <Stack spacing={3}>
@@ -86,6 +93,57 @@ export function DashboardPage() {
               {ORDER_STATUS_LABEL[status]}: <strong>{data?.statusCounts[status] ?? "—"}</strong>
             </Typography>
           ))}
+        </Stack>
+      </SectionCard>
+
+      <SectionCard sx={{ p: 2.5 }}>
+        <Stack spacing={2}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={1.5}
+            sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" } }}
+          >
+            <Stack spacing={0.25}>
+              <Typography variant="h6" component="h2">
+                Orders &amp; payments received
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Order count and number of payments collected for the selected period.
+              </Typography>
+            </Stack>
+            <ToggleButtonGroup
+              value={period}
+              exclusive
+              size="small"
+              onChange={(_event, value: TrendPeriod | null) => {
+                if (value !== null) setPeriod(value);
+              }}
+            >
+              <ToggleButton value="today">Today</ToggleButton>
+              <ToggleButton value="week">This week</ToggleButton>
+              <ToggleButton value="month">This month</ToggleButton>
+            </ToggleButtonGroup>
+          </Stack>
+          <Divider />
+          {trend === undefined ? (
+            <Box sx={{ py: 8, display: "grid", placeItems: "center" }}>
+              <CircularProgress size={28} />
+            </Box>
+          ) : (
+            <Box sx={{ width: "100%", minWidth: 0 }}>
+              <BarChart
+                height={320}
+                series={[
+                  { data: trend.orders, label: "Orders", color: "#0f766e" },
+                  { data: trend.payments, label: "Payments", color: "#d97706" },
+                ]}
+                xAxis={[{ scaleType: "band", data: trend.labels, tickLabelStyle: { fontSize: 11 } }]}
+                yAxis={[{ label: "Count", min: 0 }]}
+                grid={{ horizontal: true }}
+                margin={{ left: 48, right: 16, top: 24, bottom: 48 }}
+              />
+            </Box>
+          )}
         </Stack>
       </SectionCard>
 

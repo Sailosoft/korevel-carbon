@@ -33,6 +33,17 @@ export function computeReservedMap(source: ReservedSource): Map<string, number> 
     }
   }
 
+  const recipeByLine = new Map<string, Pick<ServiceConsumable, "serviceId" | "itemId" | "quantity">[]>();
+  for (const consumable of source.lineConsumables) {
+    const list = recipeByLine.get(consumable.orderLineId);
+    const row = { serviceId: "", itemId: consumable.itemId, quantity: consumable.quantity };
+    if (list) {
+      list.push(row);
+    } else {
+      recipeByLine.set(consumable.orderLineId, [row]);
+    }
+  }
+
   const reserved = new Map<string, number>();
   for (const line of source.lines) {
     if (!confirmedOrderIds.has(line.orderId)) continue;
@@ -41,7 +52,9 @@ export function computeReservedMap(source: ReservedSource): Map<string, number> 
     if (line.consumptionPostedAt !== null) continue;
     if (line.status === "Cancelled" || line.status === "Delivered") continue;
 
-    const recipe = recipeByService.get(line.serviceId);
+    const snapshot = recipeByLine.get(line.id);
+    const usesSnapshot = line.consumablesSnapshotAt != null || (snapshot?.length ?? 0) > 0;
+    const recipe = usesSnapshot ? snapshot ?? [] : recipeByService.get(line.serviceId);
     if (!recipe) continue;
     for (const consumable of recipe) {
       reserved.set(
@@ -79,10 +92,11 @@ export function movementTone(type: StockMovementType): "success" | "warning" | "
 }
 
 export async function loadReservedMap(): Promise<Map<string, number>> {
-  const [orders, lines, consumables] = await Promise.all([
+  const [orders, lines, consumables, lineConsumables] = await Promise.all([
     laundryDb.orders.toArray(),
     laundryDb.orderLines.toArray(),
     laundryDb.serviceConsumables.toArray(),
+    laundryDb.orderLineConsumables.toArray(),
   ]);
   return computeReservedMap({
     orders: orders.map((order): ReservationOrder => ({
@@ -91,15 +105,18 @@ export async function loadReservedMap(): Promise<Map<string, number>> {
       deletedAt: order.deletedAt,
     })),
     lines: lines.map((line): ReservationLine => ({
+      id: line.id,
       orderId: line.orderId,
       lineType: line.lineType,
       serviceId: line.serviceId,
       status: line.status,
       consumptionPostedAt: line.consumptionPostedAt,
+      consumablesSnapshotAt: line.consumablesSnapshotAt,
       count: line.count,
       deletedAt: line.deletedAt,
     })),
     consumables,
+    lineConsumables,
   });
 }
 
@@ -173,11 +190,14 @@ async function findExistingMovement(
 export async function completeServiceLine(lineId: string): Promise<void> {
   await laundryDb.transaction(
     "rw",
-    laundryDb.orders,
-    laundryDb.orderLines,
-    laundryDb.serviceConsumables,
-    laundryDb.items,
-    laundryDb.stockMovements,
+    [
+      laundryDb.orders,
+      laundryDb.orderLines,
+      laundryDb.orderLineConsumables,
+      laundryDb.serviceConsumables,
+      laundryDb.items,
+      laundryDb.stockMovements,
+    ],
     async () => {
       const line = await laundryDb.orderLines.get(lineId);
       if (!line || line.deletedAt !== null) {
@@ -203,10 +223,21 @@ export async function completeServiceLine(lineId: string): Promise<void> {
         return;
       }
 
-      const recipe = await laundryDb.serviceConsumables
-        .where("serviceId")
-        .equals(line.serviceId)
+      const snapshotRows = await laundryDb.orderLineConsumables
+        .where("orderLineId")
+        .equals(line.id)
         .toArray();
+      const usesSnapshot = line.consumablesSnapshotAt != null || snapshotRows.length > 0;
+      const recipe = usesSnapshot
+        ? snapshotRows.map((row) => ({
+            serviceId: line.serviceId as string,
+            itemId: row.itemId,
+            quantity: row.quantity,
+          }))
+        : await laundryDb.serviceConsumables
+            .where("serviceId")
+            .equals(line.serviceId)
+            .toArray();
 
       if (recipe.length === 0) {
         await laundryDb.orderLines.put({ ...line, status: "Ready", updatedAt: now });
@@ -214,12 +245,18 @@ export async function completeServiceLine(lineId: string): Promise<void> {
         return;
       }
 
-      const [orders, allLines, allConsumables] = await Promise.all([
+      const [orders, allLines, allConsumables, allLineConsumables] = await Promise.all([
         laundryDb.orders.toArray(),
         laundryDb.orderLines.toArray(),
         laundryDb.serviceConsumables.toArray(),
+        laundryDb.orderLineConsumables.toArray(),
       ]);
-      const reserved = computeReservedMap({ orders, lines: allLines, consumables: allConsumables });
+      const reserved = computeReservedMap({
+        orders,
+        lines: allLines,
+        consumables: allConsumables,
+        lineConsumables: allLineConsumables,
+      });
 
       const required = new Map<string, number>();
       for (const consumable of recipe) {

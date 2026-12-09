@@ -6,9 +6,26 @@ import { computeLineTotals } from "../../../lib/totals";
 import { assertPercentage, assertPositiveCount } from "../../../lib/validation";
 import { completeItemLine, completeServiceLine } from "../../inventory/services/stockService";
 import type { LineInput, LineUpdateInput } from "../types";
+import { recordOrderEvent } from "./orderEventService";
 import { recalculateOrderWithin } from "./orderTotalsService";
 
 const LINE_ORDER: OrderLineStatus[] = ["Received", "InProgress", "Ready", "Delivered"];
+
+type NormalizedConsumable = {
+  itemId: string;
+  quantity: number;
+};
+
+function normalizeConsumables(inputs: LineInput["consumables"]): NormalizedConsumable[] {
+  const byItem = new Map<string, number>();
+  for (const input of inputs ?? []) {
+    if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
+      throw new Error("Consumed item quantities must be greater than zero.");
+    }
+    byItem.set(input.itemId, (byItem.get(input.itemId) ?? 0) + input.quantity);
+  }
+  return Array.from(byItem.entries()).map(([itemId, quantity]) => ({ itemId, quantity }));
+}
 
 function assertTransition(
   lineType: OrderLine["lineType"],
@@ -41,7 +58,7 @@ async function loadDraftOrder(orderId: string): Promise<Order> {
 }
 
 export async function addLine(orderId: string, input: LineInput): Promise<OrderLine> {
-  return laundryDb.transaction(
+  const created = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -52,6 +69,8 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
       laundryDb.discountItems,
       laundryDb.services,
       laundryDb.items,
+      laundryDb.serviceConsumables,
+      laundryDb.orderLineConsumables,
     ],
     async () => {
       const order = await loadDraftOrder(orderId);
@@ -76,6 +95,7 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
       };
 
       let line: OrderLine;
+      let recipeRows: NormalizedConsumable[] = [];
       if (input.lineType === "Service") {
         if (!input.serviceId) {
           throw new Error("Choose a service for this line.");
@@ -87,12 +107,28 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
         if (!service.isActive) {
           throw new Error("Only active services can be added to an order.");
         }
+        if (input.consumables === undefined) {
+          const recipe = await laundryDb.serviceConsumables
+            .where("serviceId")
+            .equals(service.id)
+            .toArray();
+          recipeRows = recipe.map((row) => ({ itemId: row.itemId, quantity: row.quantity }));
+        } else {
+          recipeRows = normalizeConsumables(input.consumables);
+        }
+        for (const row of recipeRows) {
+          const item = await laundryDb.items.get(row.itemId);
+          if (!item || item.deletedAt !== null) {
+            throw new Error("A consumed item for this service no longer exists.");
+          }
+        }
         line = {
           ...base,
           lineType: "Service",
           serviceId: service.id,
           description: service.name,
           unitPriceSnapshot: service.value,
+          consumablesSnapshotAt: now,
         };
       } else if (input.lineType === "Item") {
         if (!input.itemId) {
@@ -142,14 +178,29 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
       line.lineTotal = totals.lineTotal;
 
       await laundryDb.orderLines.add(line);
+      if (line.lineType === "Service" && recipeRows.length > 0) {
+        await laundryDb.orderLineConsumables.bulkPut(
+          recipeRows.map((row) => ({
+            id: newId(ID_PREFIX.lineConsumable),
+            orderLineId: line.id,
+            itemId: row.itemId,
+            quantity: row.quantity,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
       await recalculateOrderWithin(orderId);
       return line;
     },
   );
+
+  await recordOrderEvent(orderId, "LineAdded", `${created.description} added.`);
+  return created;
 }
 
 export async function updateLine(lineId: string, input: LineUpdateInput): Promise<OrderLine> {
-  return laundryDb.transaction(
+  const updated = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -176,7 +227,7 @@ export async function updateLine(lineId: string, input: LineUpdateInput): Promis
         lineDiscount: line.discountAmount,
       });
 
-      const updated: OrderLine = {
+      const next: OrderLine = {
         ...line,
         count,
         taxRate,
@@ -184,14 +235,101 @@ export async function updateLine(lineId: string, input: LineUpdateInput): Promis
         lineTotal: totals.lineTotal,
         updatedAt: new Date().toISOString(),
       };
-      await laundryDb.orderLines.put(updated);
+      await laundryDb.orderLines.put(next);
       const result = await recalculateOrderWithin(line.orderId);
-      return result.lines.find((candidate) => candidate.id === lineId) ?? updated;
+      return result.lines.find((candidate) => candidate.id === lineId) ?? next;
     },
+  );
+
+  await recordOrderEvent(updated.orderId, "LineUpdated", `${updated.description} updated.`);
+  return updated;
+}
+
+export async function updateLineConsumables(
+  lineId: string,
+  inputs: NonNullable<LineInput["consumables"]>,
+): Promise<void> {
+  const normalized = normalizeConsumables(inputs);
+  const saved = await laundryDb.transaction(
+    "rw",
+    [
+      laundryDb.orders,
+      laundryDb.orderLines,
+      laundryDb.orderLineConsumables,
+      laundryDb.items,
+      laundryDb.stockMovements,
+    ],
+    async () => {
+      const line = await laundryDb.orderLines.get(lineId);
+      if (!line || line.deletedAt !== null) {
+        throw new Error("This line no longer exists.");
+      }
+      if (line.lineType !== "Service") {
+        throw new Error("Only service lines have consumed items.");
+      }
+      const order = await laundryDb.orders.get(line.orderId);
+      if (!order || order.deletedAt !== null) {
+        throw new Error("This order no longer exists.");
+      }
+
+      const canEdit =
+        order.status === "Draft" ||
+        (order.status === "Confirmed" &&
+          line.status === "Received" &&
+          line.consumptionPostedAt === null);
+      if (!canEdit) {
+        throw new Error(
+          "Consumed items can only be edited on drafts or confirmed lines that have not started.",
+        );
+      }
+
+      const existingMovement = await laundryDb.stockMovements
+        .where("[sourceLineId+type]")
+        .equals([line.id, "ServiceConsumption"])
+        .first();
+      if (existingMovement) {
+        throw new Error("Stock has already been consumed for this line.");
+      }
+
+      for (const row of normalized) {
+        const item = await laundryDb.items.get(row.itemId);
+        if (!item || item.deletedAt !== null) {
+          throw new Error("One of the selected items no longer exists.");
+        }
+      }
+
+      const now = new Date().toISOString();
+      await laundryDb.orderLineConsumables.where("orderLineId").equals(line.id).delete();
+      if (normalized.length > 0) {
+        await laundryDb.orderLineConsumables.bulkPut(
+          normalized.map((row) => ({
+            id: newId(ID_PREFIX.lineConsumable),
+            orderLineId: line.id,
+            itemId: row.itemId,
+            quantity: row.quantity,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
+      await laundryDb.orderLines.put({
+        ...line,
+        consumablesSnapshotAt: now,
+        updatedAt: now,
+      });
+      return { orderId: line.orderId, description: line.description };
+    },
+  );
+
+  await recordOrderEvent(
+    saved.orderId,
+    "LineUpdated",
+    `Consumed items for ${saved.description} updated.`,
   );
 }
 
 export async function removeLine(lineId: string): Promise<void> {
+  const peek = await laundryDb.orderLines.get(lineId);
   await laundryDb.transaction(
     "rw",
     [
@@ -201,6 +339,7 @@ export async function removeLine(lineId: string): Promise<void> {
       laundryDb.discounts,
       laundryDb.discountServices,
       laundryDb.discountItems,
+      laundryDb.orderLineConsumables,
     ],
     async () => {
       const line = await laundryDb.orderLines.get(lineId);
@@ -211,9 +350,14 @@ export async function removeLine(lineId: string): Promise<void> {
 
       await laundryDb.orderLines.delete(lineId);
       await laundryDb.appliedDiscounts.where("orderLineId").equals(lineId).delete();
+      await laundryDb.orderLineConsumables.where("orderLineId").equals(lineId).delete();
       await recalculateOrderWithin(line.orderId);
     },
   );
+
+  if (peek) {
+    await recordOrderEvent(peek.orderId, "LineRemoved", `${peek.description} removed.`);
+  }
 }
 
 export async function transitionLine(lineId: string, target: OrderLineStatus): Promise<void> {
@@ -224,10 +368,20 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
 
   if (peek.lineType === "Service" && target === "Ready") {
     await completeServiceLine(lineId);
+    await recordOrderEvent(
+      peek.orderId,
+      "LineStatusChanged",
+      `${peek.description} moved to Ready.`,
+    );
     return;
   }
   if (peek.lineType === "Item" && target === "Delivered") {
     await completeItemLine(lineId);
+    await recordOrderEvent(
+      peek.orderId,
+      "LineStatusChanged",
+      `${peek.description} moved to Delivered.`,
+    );
     return;
   }
 
@@ -251,4 +405,10 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
       updatedAt: new Date().toISOString(),
     });
   });
+
+  await recordOrderEvent(
+    peek.orderId,
+    "LineStatusChanged",
+    `${peek.description} moved to ${target}.`,
+  );
 }

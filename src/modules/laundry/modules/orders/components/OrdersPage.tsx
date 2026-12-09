@@ -12,6 +12,7 @@ import { useOrderListRows } from "../hooks/useOrders";
 import type { OrderListRow } from "../types";
 import { DeleteOrderDialog } from "./DeleteOrderDialog";
 import { NewOrderDialog } from "./NewOrderDialog";
+import { OrderHistoryDialog } from "./OrderHistoryDialog";
 import { OrdersTable } from "./OrdersTable";
 import { OrdersToolbar } from "./OrdersToolbar";
 
@@ -24,6 +25,7 @@ export function OrdersPage() {
 
   const [newOpen, setNewOpen] = useState(false);
   const [deleting, setDeleting] = useState<OrderListRow | null>(null);
+  const [historyRow, setHistoryRow] = useState<OrderListRow | null>(null);
 
   const filtered = useMemo(() => {
     const needle = debouncedSearch.trim().toLowerCase();
@@ -57,6 +59,7 @@ export function OrdersPage() {
         rows={filtered}
         loading={rows === undefined}
         onOpen={handleOpen}
+        onHistory={setHistoryRow}
         onDelete={setDeleting}
       />
       <Typography variant="body2" color="text.secondary">
@@ -67,6 +70,12 @@ export function OrdersPage() {
         open={deleting !== null}
         row={deleting}
         onClose={() => setDeleting(null)}
+      />
+      <OrderHistoryDialog
+        open={historyRow !== null}
+        orderId={historyRow?.order.id ?? null}
+        orderNumber={historyRow?.order.orderNumber ?? ""}
+        onClose={() => setHistoryRow(null)}
       />
     </Stack>
   );

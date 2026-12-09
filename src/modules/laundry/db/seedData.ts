@@ -1,12 +1,15 @@
 import type {
   AppliedDiscount,
   Customer,
+  CustomerAddress,
   CustomerContact,
   Discount,
   DiscountItem,
   DiscountService,
+  Employee,
   Item,
   Order,
+  OrderEmployee,
   OrderLine,
   OrderLineStatus,
   OrderStatus,
@@ -276,6 +279,158 @@ const CUSTOMER_CONTACTS: CustomerContact[] = CONTACT_SEEDS.map((contact) => ({
   createdAt: CUSTOMER_TIMESTAMP,
   updatedAt: CUSTOMER_TIMESTAMP,
 }));
+
+const CUSTOMER_ADDRESSES: CustomerAddress[] = [
+  {
+    id: "adr-01-1",
+    customerId: "cus-01",
+    label: "Home",
+    line1: "12 Mabini Street",
+    line2: "Unit 4",
+    city: "Makati",
+    region: "Metro Manila",
+    postalCode: "1200",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-01-2",
+    customerId: "cus-01",
+    label: "Office",
+    line1: "88 Ayala Avenue",
+    line2: null,
+    city: "Makati",
+    region: "Metro Manila",
+    postalCode: "1226",
+    notes: "Weekday deliveries before 5pm",
+    isPrimary: false,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-02-1",
+    customerId: "cus-02",
+    label: "Home",
+    line1: "45 Katipunan Road",
+    line2: null,
+    city: "Quezon City",
+    region: "Metro Manila",
+    postalCode: "1105",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-03-1",
+    customerId: "cus-03",
+    label: "Home",
+    line1: "7 Ortigas Avenue",
+    line2: null,
+    city: "Pasig",
+    region: "Metro Manila",
+    postalCode: "1600",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-04-1",
+    customerId: "cus-04",
+    label: "Home",
+    line1: "23 Buendia Street",
+    line2: null,
+    city: "Makati",
+    region: "Metro Manila",
+    postalCode: "1209",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-05-1",
+    customerId: "cus-05",
+    label: "Home",
+    line1: "19 Shaw Boulevard",
+    line2: null,
+    city: "Mandaluyong",
+    region: "Metro Manila",
+    postalCode: "1550",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+  {
+    id: "adr-06-1",
+    customerId: "cus-06",
+    label: "Home",
+    line1: "5 Roxas Boulevard",
+    line2: null,
+    city: "Pasay",
+    region: "Metro Manila",
+    postalCode: "1300",
+    notes: null,
+    isPrimary: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+  },
+];
+
+const EMPLOYEES: Employee[] = [
+  {
+    id: "emp-01",
+    name: "Maya Cruz",
+    role: "Washer",
+    phone: "+63 917 555 1001",
+    isActive: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+    deletedAt: null,
+  },
+  {
+    id: "emp-02",
+    name: "Noel Santos",
+    role: "Presser",
+    phone: "+63 917 555 1002",
+    isActive: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+    deletedAt: null,
+  },
+  {
+    id: "emp-03",
+    name: "Jessa Lim",
+    role: "Quality check",
+    phone: "+63 917 555 1003",
+    isActive: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+    deletedAt: null,
+  },
+  {
+    id: "emp-04",
+    name: "Paolo Reyes",
+    role: "Driver",
+    phone: "+63 917 555 1004",
+    isActive: true,
+    createdAt: CUSTOMER_TIMESTAMP,
+    updatedAt: CUSTOMER_TIMESTAMP,
+    deletedAt: null,
+  },
+];
+
+const ORDER_EMPLOYEES: OrderEmployee[] = [
+  { id: "oem-01", orderId: "ord-01", employeeId: "emp-01", createdAt: OPENING_DATE },
+  { id: "oem-02", orderId: "ord-01", employeeId: "emp-03", createdAt: OPENING_DATE },
+  { id: "oem-03", orderId: "ord-02", employeeId: "emp-02", createdAt: OPENING_DATE },
+  { id: "oem-04", orderId: "ord-03", employeeId: "emp-01", createdAt: OPENING_DATE },
+  { id: "oem-05", orderId: "ord-03", employeeId: "emp-04", createdAt: OPENING_DATE },
+];
 
 const ITEMS: Item[] = ITEM_DEFINITIONS.map((definition) => ({
   id: definition.id,
@@ -903,9 +1058,12 @@ function buildSeed() {
   return {
     customers: CUSTOMERS,
     customerContacts: CUSTOMER_CONTACTS,
+    customerAddresses: CUSTOMER_ADDRESSES,
     services: SERVICES,
     serviceConsumables: SERVICE_CONSUMABLES,
     items: ITEMS,
+    employees: EMPLOYEES,
+    orderEmployees: ORDER_EMPLOYEES,
     discounts: DISCOUNTS,
     discountServices: DISCOUNT_SERVICES,
     discountItems: DISCOUNT_ITEMS,
@@ -922,9 +1080,12 @@ const SEED = buildSeed();
 
 export const SEED_CUSTOMERS = SEED.customers;
 export const SEED_CUSTOMER_CONTACTS = SEED.customerContacts;
+export const SEED_CUSTOMER_ADDRESSES = SEED.customerAddresses;
 export const SEED_SERVICES = SEED.services;
 export const SEED_SERVICE_CONSUMABLES = SEED.serviceConsumables;
 export const SEED_ITEMS = SEED.items;
+export const SEED_EMPLOYEES = SEED.employees;
+export const SEED_ORDER_EMPLOYEES = SEED.orderEmployees;
 export const SEED_DISCOUNTS = SEED.discounts;
 export const SEED_DISCOUNT_SERVICES = SEED.discountServices;
 export const SEED_DISCOUNT_ITEMS = SEED.discountItems;

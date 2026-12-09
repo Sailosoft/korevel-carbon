@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import FormControl from "@mui/material/FormControl";
 import Grid from "@mui/material/Grid";
+import IconButton from "@mui/material/IconButton";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
@@ -14,11 +18,27 @@ import type { Order, OrderLine } from "../../../db/types";
 import { DEFAULT_TAX_RATE, formatMoneyInput, parseMoneyToMinor } from "../../../lib/money";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
-import { useItemOptions, useServiceOptions } from "../../catalog/hooks/useCatalog";
-import { addLine, updateLine } from "../services/lineService";
+import {
+  useItemOptions,
+  useItems,
+  useServiceConsumables,
+  useServiceOptions,
+} from "../../catalog/hooks/useCatalog";
+import { ITEM_UNIT_LABEL } from "../../catalog/types";
+import { useOrderLineConsumables } from "../hooks/useOrders";
+import {
+  addLine,
+  updateLine,
+  updateLineConsumables,
+} from "../services/lineService";
 import type { LineInput } from "../types";
 
 type LineType = LineInput["lineType"];
+
+type ConsumableForm = {
+  itemId: string;
+  quantity: string;
+};
 
 type FormState = {
   lineType: LineType;
@@ -28,6 +48,7 @@ type FormState = {
   customPrice: string;
   count: string;
   taxRate: string;
+  consumables: ConsumableForm[];
 };
 
 function buildForm(line: OrderLine | null): FormState {
@@ -40,6 +61,7 @@ function buildForm(line: OrderLine | null): FormState {
       customPrice: formatMoneyInput(line.unitPriceSnapshot),
       count: String(line.count),
       taxRate: String(line.taxRate),
+      consumables: [],
     };
   }
   return {
@@ -50,6 +72,7 @@ function buildForm(line: OrderLine | null): FormState {
     customPrice: "0.00",
     count: "1",
     taxRate: String(DEFAULT_TAX_RATE),
+    consumables: [],
   };
 }
 
@@ -64,9 +87,13 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
   const notify = useUiStore((state) => state.notify);
   const services = useServiceOptions();
   const items = useItemOptions();
+  const allItems = useItems();
+  const serviceConsumables = useServiceConsumables();
+  const lineConsumables = useOrderLineConsumables(line?.id ?? null);
   const [form, setForm] = useState<FormState>(() => buildForm(line));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const appliedLine = useRef<string | null>(null);
 
   const lineId = line?.id ?? null;
   const [previous, setPrevious] = useState({ open, lineId });
@@ -78,15 +105,124 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
     }
   }
 
+  useEffect(() => {
+    appliedLine.current = null;
+  }, [open, lineId]);
+
+  useEffect(() => {
+    if (!open || !line || line.lineType !== "Service") return;
+    const hasSnapshot = line.consumablesSnapshotAt != null;
+    if (hasSnapshot && lineConsumables === undefined) return;
+    if (!hasSnapshot && serviceConsumables === undefined) return;
+    if (appliedLine.current === line.id) return;
+    appliedLine.current = line.id;
+    const rows = hasSnapshot
+      ? (lineConsumables ?? []).map((row) => ({
+          itemId: row.itemId,
+          quantity: String(row.quantity),
+        }))
+      : (serviceConsumables ?? [])
+          .filter((row) => row.serviceId === line.serviceId)
+          .map((row) => ({ itemId: row.itemId, quantity: String(row.quantity) }));
+    setForm((prev) => ({ ...prev, consumables: rows }));
+  }, [open, line, lineConsumables, serviceConsumables]);
+
+  const itemsById = new Map((allItems ?? []).map((item) => [item.id, item]));
+  const canEditConsumables =
+    !line ||
+    (line.lineType === "Service" &&
+      (order.status === "Draft" ||
+        (order.status === "Confirmed" &&
+          line.status === "Received" &&
+          line.consumptionPostedAt === null)));
+  const recipeLoading =
+    (line?.lineType === "Service" &&
+      (line.consumablesSnapshotAt != null
+        ? lineConsumables === undefined
+        : serviceConsumables === undefined)) ||
+    (!line &&
+      form.lineType === "Service" &&
+      form.serviceId !== "" &&
+      serviceConsumables === undefined);
+
+  const updateConsumable = (index: number, patch: Partial<ConsumableForm>) => {
+    setForm((prev) => ({
+      ...prev,
+      consumables: prev.consumables.map((row, current) =>
+        current === index ? { ...row, ...patch } : row,
+      ),
+    }));
+  };
+
+  const addConsumable = () => {
+    setForm((prev) => ({
+      ...prev,
+      consumables: [...prev.consumables, { itemId: "", quantity: "1" }],
+    }));
+  };
+
+  const removeConsumable = (index: number) => {
+    setForm((prev) => ({
+      ...prev,
+      consumables: prev.consumables.filter((_row, current) => current !== index),
+    }));
+  };
+
+  const handleServiceChange = (serviceId: string) => {
+    const defaults = (serviceConsumables ?? [])
+      .filter((row) => row.serviceId === serviceId)
+      .map((row) => ({ itemId: row.itemId, quantity: String(row.quantity) }));
+    setForm((prev) => ({
+      ...prev,
+      serviceId,
+      consumables: defaults,
+    }));
+  };
+
+  const parseConsumables = (): LineInput["consumables"] =>
+    form.consumables
+      .filter((row) => row.itemId !== "")
+      .map((row) => {
+        const quantity = Number(row.quantity);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error("Consumed item quantities must be greater than zero.");
+        }
+        return { itemId: row.itemId, quantity };
+      });
+
   const handleSave = async () => {
     if (saving) return;
+    if (recipeLoading) {
+      setError("Loading the service recipe. Try again in a moment.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const count = Number(form.count);
       const taxRate = Number(form.taxRate);
+      if (!Number.isFinite(count) || count <= 0) {
+        throw new Error("Count must be greater than zero.");
+      }
+      if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+        throw new Error("Tax rate must be between 0 and 100.");
+      }
+      const consumables = form.lineType === "Service" ? parseConsumables() : undefined;
 
       if (line) {
+        if (order.status !== "Draft") {
+          if (line.lineType === "Service" && canEditConsumables) {
+            await updateLineConsumables(line.id, consumables ?? []);
+            notify(`${line.description} consumed items updated.`, "success");
+            onClose();
+            return;
+          }
+          throw new Error("This line can no longer be edited.");
+        }
+
+        if (line.lineType === "Service") {
+          await updateLineConsumables(line.id, consumables ?? []);
+        }
         const updated = await updateLine(line.id, { count, taxRate });
         notify(`${updated.description} updated.`, "success");
       } else {
@@ -101,6 +237,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
             form.lineType === "Custom"
               ? parseMoneyToMinor(form.customPrice, "Custom line price")
               : undefined,
+          consumables: form.lineType === "Service" ? consumables : undefined,
         };
         const created = await addLine(order.id, input);
         notify(`${created.description} added.`, "success");
@@ -113,6 +250,10 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
     }
   };
 
+  const showConsumables = !line
+    ? form.lineType === "Service"
+    : line.lineType === "Service" && canEditConsumables;
+
   return (
     <FormDialog
       open={open}
@@ -120,12 +261,13 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
       title={line ? "Edit line" : "Add line"}
       error={error}
       busy={saving}
+      maxWidth="md"
       actions={
         <>
           <Button onClick={onClose} color="inherit" disabled={saving}>
             Cancel
           </Button>
-          <Button variant="contained" onClick={handleSave} disabled={saving}>
+          <Button variant="contained" onClick={handleSave} disabled={saving || recipeLoading}>
             {saving ? "Saving…" : line ? "Save line" : "Add line"}
           </Button>
         </>
@@ -151,6 +293,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
                 lineType: event.target.value as LineType,
                 serviceId: "",
                 itemId: "",
+                consumables: [],
               }))
             }
           >
@@ -169,7 +312,8 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
             label="Service"
             displayEmpty
             value={form.serviceId}
-            onChange={(event) => setForm((prev) => ({ ...prev, serviceId: String(event.target.value) }))}
+            disabled={serviceConsumables === undefined}
+            onChange={(event) => handleServiceChange(String(event.target.value))}
           >
             <MenuItem value="" disabled>
               <em>Select a service</em>
@@ -228,6 +372,75 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
             />
           </Grid>
         </Grid>
+      ) : null}
+
+      {showConsumables ? (
+        <Stack spacing={1}>
+          <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+            <Typography variant="subtitle2">Consumed items for this order</Typography>
+            <Button size="small" startIcon={<AddIcon />} onClick={addConsumable}>
+              Add item
+            </Button>
+          </Stack>
+          <Typography variant="caption" color="text.secondary">
+            Defaults come from the service recipe. Changes here only affect this order line.
+          </Typography>
+          {form.consumables.length === 0 ? (
+            <Alert severity="info">
+              This line consumes no stock. Add an item only if this order uses something different
+              from the default recipe.
+            </Alert>
+          ) : (
+            form.consumables.map((row, index) => {
+              const item = itemsById.get(row.itemId);
+              return (
+                <Stack
+                  key={`${row.itemId}-${index}`}
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={1}
+                  sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                >
+                  <FormControl size="small" sx={{ flex: 1 }}>
+                    <InputLabel id={`line-consumable-item-${index}`}>Item</InputLabel>
+                    <Select
+                      labelId={`line-consumable-item-${index}`}
+                      label="Item"
+                      displayEmpty
+                      value={row.itemId}
+                      onChange={(event) =>
+                        updateConsumable(index, { itemId: String(event.target.value) })
+                      }
+                    >
+                      <MenuItem value="" disabled>
+                        <em>Select an item</em>
+                      </MenuItem>
+                      {(allItems ?? []).map((option) => (
+                        <MenuItem key={option.id} value={option.id}>
+                          {option.name} ({ITEM_UNIT_LABEL[option.unit]})
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <TextField
+                    label="Quantity"
+                    size="small"
+                    value={row.quantity}
+                    onChange={(event) => updateConsumable(index, { quantity: event.target.value })}
+                    helperText={item ? ITEM_UNIT_LABEL[item.unit] : undefined}
+                    sx={{ width: { xs: "100%", sm: 160 } }}
+                  />
+                  <IconButton
+                    aria-label="Remove consumed item"
+                    color="error"
+                    onClick={() => removeConsumable(index)}
+                  >
+                    <DeleteOutlineIcon />
+                  </IconButton>
+                </Stack>
+              );
+            })
+          )}
+        </Stack>
       ) : null}
 
       <Grid container spacing={2}>

@@ -97,6 +97,8 @@ export const laundryThemeOptions: ThemeOptions = {
         },
         cell: {
           borderColor: "rgba(15, 118, 110, 0.08)",
+          display: "flex",
+          alignItems: "center",
         },
         footerContainer: {
           borderTop: "1px solid rgba(15, 118, 110, 0.12)",

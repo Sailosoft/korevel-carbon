@@ -2,15 +2,15 @@
 
 import Box from "@mui/material/Box";
 import Switch from "@mui/material/Switch";
-import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
+import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { Service } from "../../../db/types";
 import { formatMoney } from "../../../lib/money";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
 
 type ServicesTableProps = {
@@ -43,8 +43,12 @@ export function ServicesTable({
     {
       field: "sku",
       headerName: "SKU",
-      width: 130,
-      valueFormatter: (value) => (value ? String(value) : "—"),
+      width: 140,
+      renderCell: (params) => (
+        <ClickableCell onClick={() => onEdit(params.row)} title="Open service">
+          {params.row.sku ?? "—"}
+        </ClickableCell>
+      ),
     },
     {
       field: "name",
@@ -52,9 +56,9 @@ export function ServicesTable({
       flex: 1,
       minWidth: 220,
       renderCell: (params) => (
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        <ClickableCell onClick={() => onEdit(params.row)} title="Open service">
           {params.row.name}
-        </Typography>
+        </ClickableCell>
       ),
     },
     {
@@ -86,40 +90,40 @@ export function ServicesTable({
       field: "isActive",
       headerName: "Active",
       width: 100,
+      align: "center",
+      headerAlign: "center",
       renderCell: (params) => (
-        <Switch
-          size="small"
-          checked={params.row.isActive}
-          onChange={() => onToggleActive(params.row)}
-        />
+        <GridCell justify="center">
+          <Switch
+            size="small"
+            checked={params.row.isActive}
+            onChange={() => onToggleActive(params.row)}
+          />
+        </GridCell>
       ),
     },
     {
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 140,
+      width: 100,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => [
-        <GridActionsCellItem
-          key="edit"
-          label="Edit"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
-              Edit
-            </Typography>
-          }
-          onClick={() => onEdit(params.row)}
-        />,
-        <GridActionsCellItem
-          key="archive"
-          label="Archive"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "error.main" }}>
-              Archive
-            </Typography>
-          }
-          onClick={() => onArchive(params.row)}
-        />,
+        buildGridAction({
+          key: "edit",
+          label: "Edit",
+          icon: EditOutlinedIcon,
+          color: "primary.main",
+          onClick: () => onEdit(params.row),
+        }),
+        buildGridAction({
+          key: "archive",
+          label: "Archive",
+          icon: ArchiveOutlinedIcon,
+          color: "error.main",
+          onClick: () => onArchive(params.row),
+        }),
       ],
     },
   ];

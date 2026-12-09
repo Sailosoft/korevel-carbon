@@ -7,26 +7,31 @@ import {
   computeOrdersToday,
   computeOutstanding,
   computeStatusCounts,
+  computeTrend,
   type DashboardData,
+  type DashboardTrend,
+  type TrendPeriod,
 } from "../services/dashboardStats";
 
 export function useDashboardData(): DashboardData | undefined {
   return useLiveQuery(async () => {
-    const [orders, customers, payments, refunds, items, lines, consumables] = await Promise.all([
-      laundryDb.orders.toArray(),
-      laundryDb.customers.toArray(),
-      laundryDb.payments.toArray(),
-      laundryDb.refunds.toArray(),
-      laundryDb.items.toArray(),
-      laundryDb.orderLines.toArray(),
-      laundryDb.serviceConsumables.toArray(),
-    ]);
+    const [orders, customers, payments, refunds, items, lines, consumables, lineConsumables] =
+      await Promise.all([
+        laundryDb.orders.toArray(),
+        laundryDb.customers.toArray(),
+        laundryDb.payments.toArray(),
+        laundryDb.refunds.toArray(),
+        laundryDb.items.toArray(),
+        laundryDb.orderLines.toArray(),
+        laundryDb.serviceConsumables.toArray(),
+        laundryDb.orderLineConsumables.toArray(),
+      ]);
 
     const activeOrders = orders
       .filter((order) => order.deletedAt === null)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const customersById = new Map(customers.map((customer) => [customer.id, customer]));
-    const reserved = computeReservedMap({ orders, lines, consumables });
+    const reserved = computeReservedMap({ orders, lines, consumables, lineConsumables });
     const stockRows = buildStockRows(
       items.filter((item) => item.deletedAt === null),
       reserved,
@@ -62,4 +67,14 @@ export function useDashboardData(): DashboardData | undefined {
       lowStockItems,
     };
   }, []);
+}
+
+export function useDashboardTrend(period: TrendPeriod): DashboardTrend | undefined {
+  return useLiveQuery(async () => {
+    const [orders, payments] = await Promise.all([
+      laundryDb.orders.toArray(),
+      laundryDb.payments.toArray(),
+    ]);
+    return computeTrend(orders, payments, period);
+  }, [period]);
 }

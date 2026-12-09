@@ -2,10 +2,13 @@
 
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
+import type { Route } from "next";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { Item, StockMovement } from "../../../db/types";
 import { formatDateTime, formatQuantity } from "../../../lib/format";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { StatusChip } from "../../../shared/components/StatusChip";
 import { ITEM_UNIT_LABEL } from "../../catalog/types";
@@ -53,13 +56,17 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "type",
       headerName: "Type",
-      width: 170,
+      width: 180,
+      align: "center",
+      headerAlign: "center",
       renderCell: (params) => (
-        <StatusChip
-          label={STOCK_MOVEMENT_LABEL[params.row.type]}
-          tone={movementTone(params.row.type)}
-          variant="outlined"
-        />
+        <GridCell justify="center">
+          <StatusChip
+            label={STOCK_MOVEMENT_LABEL[params.row.type]}
+            tone={movementTone(params.row.type)}
+            variant="outlined"
+          />
+        </GridCell>
       ),
     },
     {
@@ -72,25 +79,40 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
         const item = itemsById.get(params.row.itemId);
         const unit = item ? ITEM_UNIT_LABEL[item.unit] : "";
         return (
-          <Typography
-            variant="body2"
-            sx={{
-              fontWeight: 700,
-              color: params.row.quantity < 0 ? "error.main" : "success.main",
-            }}
-          >
-            {params.row.quantity > 0 ? "+" : ""}
-            {formatQuantity(params.row.quantity, unit)}
-          </Typography>
+          <GridCell justify="flex-end">
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 700,
+                color: params.row.quantity < 0 ? "error.main" : "success.main",
+              }}
+            >
+              {params.row.quantity > 0 ? "+" : ""}
+              {formatQuantity(params.row.quantity, unit)}
+            </Typography>
+          </GridCell>
         );
       },
     },
     {
       field: "orderId",
       headerName: "Order",
-      width: 170,
+      width: 180,
       valueGetter: (_value, row) => (row.orderId ? orderNumberById.get(row.orderId) ?? row.orderId : ""),
-      valueFormatter: (value) => (value ? String(value) : "—"),
+      renderCell: (params) => {
+        if (!params.row.orderId) {
+          return (
+            <Typography variant="caption" color="text.secondary">
+              —
+            </Typography>
+          );
+        }
+        return (
+          <ClickableCell href={`/modules/laundry/orders/${params.row.orderId}` as Route} title="Open order">
+            {orderNumberById.get(params.row.orderId) ?? params.row.orderId}
+          </ClickableCell>
+        );
+      },
     },
     {
       field: "allowNegativeOverride",

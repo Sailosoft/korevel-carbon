@@ -9,6 +9,7 @@ import {
   lineNetOf,
 } from "../../../lib/totals";
 import { isDiscountValid } from "../../../lib/validation";
+import { recordOrderEvent } from "./orderEventService";
 
 export type RecalculateResult = {
   order: Order;
@@ -202,7 +203,7 @@ export async function applyDiscount(
   discountId: string,
   orderLineId?: string,
 ): Promise<AppliedDiscount> {
-  return laundryDb.transaction(
+  const applied = await laundryDb.transaction(
     "rw",
     [
       laundryDb.orders,
@@ -292,9 +293,13 @@ export async function applyDiscount(
       );
     },
   );
+
+  await recordOrderEvent(orderId, "DiscountApplied", "Discount applied to the order.");
+  return applied;
 }
 
 export async function removeDiscount(appliedId: string): Promise<void> {
+  let eventOrderId: string | null = null;
   await laundryDb.transaction(
     "rw",
     [
@@ -319,6 +324,7 @@ export async function removeDiscount(appliedId: string): Promise<void> {
       if (!orderId) {
         throw new Error("Could not resolve the order for this discount.");
       }
+      eventOrderId = orderId;
       const order = await laundryDb.orders.get(orderId);
       if (!order || order.deletedAt !== null) {
         throw new Error("This order no longer exists.");
@@ -331,4 +337,8 @@ export async function removeDiscount(appliedId: string): Promise<void> {
       await recalculateOrderWithin(orderId);
     },
   );
+
+  if (eventOrderId) {
+    await recordOrderEvent(eventOrderId, "DiscountRemoved", "Discount removed from the order.");
+  }
 }

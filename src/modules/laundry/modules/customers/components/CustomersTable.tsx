@@ -1,21 +1,23 @@
 "use client";
 
 import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
-import type { Customer, CustomerContact } from "../../../db/types";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import { formatDate } from "../../../lib/format";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
-import { mainContactOf } from "../services/customerStats";
+import { addressLabel, mainContactOf, primaryAddressOf } from "../services/customerStats";
 
 type CustomersTableProps = {
   rows: Customer[];
   contactsByCustomer: Map<string, CustomerContact[]>;
+  addressesByCustomer: Map<string, CustomerAddress[]>;
   loading: boolean;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
@@ -33,6 +35,7 @@ function CustomersEmptyOverlay() {
 export function CustomersTable({
   rows,
   contactsByCustomer,
+  addressesByCustomer,
   loading,
   onEdit,
   onDelete,
@@ -44,15 +47,15 @@ export function CustomersTable({
       flex: 1,
       minWidth: 220,
       renderCell: (params) => (
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        <ClickableCell onClick={() => onEdit(params.row)} title="Open customer">
           {params.row.name}
-        </Typography>
+        </ClickableCell>
       ),
     },
     {
       field: "mainContact",
       headerName: "Main contact",
-      width: 190,
+      width: 180,
       valueGetter: (_value, row) => mainContactOf(contactsByCustomer.get(row.id))?.contactNumber ?? "",
       renderCell: (params) => {
         const main = mainContactOf(contactsByCustomer.get(params.row.id));
@@ -67,52 +70,86 @@ export function CustomersTable({
       },
     },
     {
+      field: "primaryAddress",
+      headerName: "Primary address",
+      flex: 1,
+      minWidth: 220,
+      valueGetter: (_value, row) => {
+        const address = primaryAddressOf(addressesByCustomer.get(row.id));
+        return address ? addressLabel(address) : "";
+      },
+      renderCell: (params) => {
+        const address = primaryAddressOf(addressesByCustomer.get(params.row.id));
+        if (!address) {
+          return (
+            <Typography variant="body2" color="text.secondary">
+              No address
+            </Typography>
+          );
+        }
+        return (
+          <Stack spacing={0} sx={{ justifyContent: "center", height: "100%", minWidth: 0 }}>
+            <Typography variant="body2" noWrap>
+              {addressLabel(address)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" noWrap>
+              {address.label}
+            </Typography>
+          </Stack>
+        );
+      },
+    },
+    {
       field: "contactCount",
       headerName: "Contacts",
-      width: 110,
+      width: 100,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => contactsByCustomer.get(row.id)?.length ?? 0,
     },
     {
+      field: "addressCount",
+      headerName: "Addresses",
+      width: 110,
+      align: "right",
+      headerAlign: "right",
+      valueGetter: (_value, row) => addressesByCustomer.get(row.id)?.length ?? 0,
+    },
+    {
       field: "createdAt",
       headerName: "Added",
-      width: 140,
+      width: 130,
       valueFormatter: (value) => formatDate(value ? String(value) : null),
     },
     {
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 130,
+      width: 100,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => [
-        <GridActionsCellItem
-          key="edit"
-          label="Edit"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
-              Edit
-            </Typography>
-          }
-          onClick={() => onEdit(params.row)}
-        />,
-        <GridActionsCellItem
-          key="delete"
-          label="Delete"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "error.main" }}>
-              Delete
-            </Typography>
-          }
-          onClick={() => onDelete(params.row)}
-        />,
+        buildGridAction({
+          key: "edit",
+          label: "Edit",
+          icon: EditOutlinedIcon,
+          color: "primary.main",
+          onClick: () => onEdit(params.row),
+        }),
+        buildGridAction({
+          key: "delete",
+          label: "Archive",
+          icon: DeleteOutlineIcon,
+          color: "error.main",
+          onClick: () => onDelete(params.row),
+        }),
       ],
     },
   ];
 
   return (
     <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 600, width: "100%" }}>
+      <Box sx={{ height: 620, width: "100%" }}>
         <DataGrid
           rows={rows}
           columns={columns}

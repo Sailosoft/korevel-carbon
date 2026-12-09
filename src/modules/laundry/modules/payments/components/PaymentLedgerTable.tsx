@@ -1,12 +1,14 @@
 "use client";
 
 import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
+import type { Route } from "next";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { PaymentStatus } from "../../../db/types";
 import { formatDateTime } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { StatusChip, type StatusTone } from "../../../shared/components/StatusChip";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, type LedgerRow } from "../types";
@@ -46,12 +48,15 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
     {
       field: "orderNumber",
       headerName: "Order",
-      width: 180,
+      width: 190,
       valueGetter: (_value, row) => row.orderNumber,
       renderCell: (params) => (
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        <ClickableCell
+          href={`/modules/laundry/orders/${params.row.payment.orderId}` as Route}
+          title="Open order"
+        >
           {params.row.orderNumber}
-        </Typography>
+        </ClickableCell>
       ),
     },
     {
@@ -89,12 +94,16 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
       field: "status",
       headerName: "Status",
       width: 160,
+      align: "center",
+      headerAlign: "center",
       renderCell: (params) => (
-        <StatusChip
-          label={PAYMENT_STATUS_LABEL[params.row.payment.status]}
-          tone={STATUS_TONE[params.row.payment.status]}
-          variant="outlined"
-        />
+        <GridCell justify="center">
+          <StatusChip
+            label={PAYMENT_STATUS_LABEL[params.row.payment.status]}
+            tone={STATUS_TONE[params.row.payment.status]}
+            variant="outlined"
+          />
+        </GridCell>
       ),
     },
     {

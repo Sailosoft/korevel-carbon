@@ -1,5 +1,5 @@
 import { laundryDb } from "../../../db/database";
-import type { Customer, CustomerContact } from "../../../db/types";
+import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { requiredText } from "../../../lib/validation";
 import type { CustomerInput } from "../types";
@@ -9,6 +9,27 @@ type NormalizedContact = {
   contactNumber: string;
   isMain: boolean;
 };
+
+type NormalizedAddress = {
+  id: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string | null;
+  postalCode: string | null;
+  notes: string | null;
+  isPrimary: boolean;
+};
+
+function normalizeText(value: string): string {
+  return value.trim();
+}
+
+function nullIfEmpty(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
 
 function normalizeContacts(input: CustomerInput): NormalizedContact[] {
   const contacts = input.contacts
@@ -29,14 +50,41 @@ function normalizeContacts(input: CustomerInput): NormalizedContact[] {
   return contacts.map((contact, index) => ({ ...contact, isMain: index === mainIndex }));
 }
 
+function normalizeAddresses(input: CustomerInput): NormalizedAddress[] {
+  const addresses = input.addresses
+    .map((address) => ({
+      id: address.id ?? newId(ID_PREFIX.address),
+      label: normalizeText(address.label) || "Address",
+      line1: normalizeText(address.line1),
+      line2: nullIfEmpty(address.line2),
+      city: normalizeText(address.city),
+      region: nullIfEmpty(address.region),
+      postalCode: nullIfEmpty(address.postalCode),
+      notes: nullIfEmpty(address.notes),
+      isPrimary: address.isPrimary,
+    }))
+    .filter((address) => address.line1 !== "" || address.city !== "");
+
+  if (addresses.length === 0) return [];
+
+  const primaryIndex = Math.max(
+    0,
+    addresses.findIndex((address) => address.isPrimary),
+  );
+
+  return addresses.map((address, index) => ({ ...address, isPrimary: index === primaryIndex }));
+}
+
 export async function saveCustomer(input: CustomerInput): Promise<Customer> {
   const name = requiredText(input.name, "Customer name");
   const contacts = normalizeContacts(input);
+  const addresses = normalizeAddresses(input);
 
   return laundryDb.transaction(
     "rw",
     laundryDb.customers,
     laundryDb.customerContacts,
+    laundryDb.customerAddresses,
     async () => {
       const now = new Date().toISOString();
 
@@ -46,10 +94,10 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
           throw new Error("This customer no longer exists.");
         }
 
-        const existingContacts = await laundryDb.customerContacts
-          .where("customerId")
-          .equals(input.id)
-          .toArray();
+        const [existingContacts, existingAddresses] = await Promise.all([
+          laundryDb.customerContacts.where("customerId").equals(input.id).toArray(),
+          laundryDb.customerAddresses.where("customerId").equals(input.id).toArray(),
+        ]);
         const existingById = new Map<string, CustomerContact>(
           existingContacts.map((contact) => [contact.id, contact]),
         );
@@ -75,6 +123,40 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
           await laundryDb.customerContacts.bulkPut(updatedContacts);
         }
 
+        const existingAddressById = new Map<string, CustomerAddress>(
+          existingAddresses.map((address) => [address.id, address]),
+        );
+        const keptAddressIds = new Set(addresses.map((address) => address.id));
+        const removedAddresses = existingAddresses.filter(
+          (address) => !keptAddressIds.has(address.id),
+        );
+        if (removedAddresses.length > 0) {
+          await laundryDb.customerAddresses.bulkDelete(
+            removedAddresses.map((address) => address.id),
+          );
+        }
+
+        const updatedAddresses: CustomerAddress[] = addresses.map((address) => {
+          const before = existingAddressById.get(address.id);
+          return {
+            id: address.id,
+            customerId: input.id as string,
+            label: address.label,
+            line1: address.line1,
+            line2: address.line2,
+            city: address.city,
+            region: address.region,
+            postalCode: address.postalCode,
+            notes: address.notes,
+            isPrimary: address.isPrimary,
+            createdAt: before?.createdAt ?? now,
+            updatedAt: now,
+          };
+        });
+        if (updatedAddresses.length > 0) {
+          await laundryDb.customerAddresses.bulkPut(updatedAddresses);
+        }
+
         const updated: Customer = { ...existing, name, updatedAt: now };
         await laundryDb.customers.put(updated);
         return updated;
@@ -96,6 +178,25 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
             customerId: created.id,
             contactNumber: contact.contactNumber,
             isMain: contact.isMain,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
+
+      if (addresses.length > 0) {
+        await laundryDb.customerAddresses.bulkPut(
+          addresses.map((address) => ({
+            id: address.id,
+            customerId: created.id,
+            label: address.label,
+            line1: address.line1,
+            line2: address.line2,
+            city: address.city,
+            region: address.region,
+            postalCode: address.postalCode,
+            notes: address.notes,
+            isPrimary: address.isPrimary,
             createdAt: now,
             updatedAt: now,
           })),

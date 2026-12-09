@@ -2,14 +2,17 @@
 
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import HistoryIcon from "@mui/icons-material/History";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import type { Route } from "next";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { formatDate } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import type { OrderListRow } from "../types";
 import { OrderStatusChip } from "./OrderChips";
@@ -18,6 +21,7 @@ type OrdersTableProps = {
   rows: OrderListRow[];
   loading: boolean;
   onOpen: (row: OrderListRow) => void;
+  onHistory: (row: OrderListRow) => void;
   onDelete: (row: OrderListRow) => void;
 };
 
@@ -30,16 +34,20 @@ function OrdersEmptyOverlay() {
   );
 }
 
-export function OrdersTable({ rows, loading, onOpen, onDelete }: OrdersTableProps) {
+export function OrdersTable({ rows, loading, onOpen, onHistory, onDelete }: OrdersTableProps) {
   const columns: GridColDef<OrderListRow>[] = [
     {
       field: "orderNumber",
       headerName: "Order",
-      width: 180,
+      width: 190,
       renderCell: (params) => (
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+        <ClickableCell
+          href={`/modules/laundry/orders/${params.row.order.id}` as Route}
+          title="Open order"
+          weight={700}
+        >
           {params.row.order.orderNumber}
-        </Typography>
+        </ClickableCell>
       ),
     },
     {
@@ -52,8 +60,14 @@ export function OrdersTable({ rows, loading, onOpen, onDelete }: OrdersTableProp
     {
       field: "status",
       headerName: "Status",
-      width: 130,
-      renderCell: (params) => <OrderStatusChip status={params.row.order.status} />,
+      width: 140,
+      align: "center",
+      headerAlign: "center",
+      renderCell: (params) => (
+        <GridCell justify="center">
+          <OrderStatusChip status={params.row.order.status} />
+        </GridCell>
+      ),
     },
     {
       field: "total",
@@ -81,12 +95,14 @@ export function OrdersTable({ rows, loading, onOpen, onDelete }: OrdersTableProp
       headerAlign: "right",
       valueGetter: (_value, row) => row.outstanding,
       renderCell: (params) => (
-        <Typography
-          variant="body2"
-          sx={{ fontWeight: 600, color: params.row.outstanding > 0 ? "warning.main" : "success.main" }}
-        >
-          {formatMoney(params.row.outstanding)}
-        </Typography>
+        <GridCell justify="flex-end">
+          <Typography
+            variant="body2"
+            sx={{ fontWeight: 600, color: params.row.outstanding > 0 ? "warning.main" : "success.main" }}
+          >
+            {formatMoney(params.row.outstanding)}
+          </Typography>
+        </GridCell>
       ),
     },
     {
@@ -100,33 +116,36 @@ export function OrdersTable({ rows, loading, onOpen, onDelete }: OrdersTableProp
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 160,
+      width: 140,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => {
         const deletable =
           params.row.order.status === "Draft" || params.row.order.status === "Cancelled";
         return [
-          <GridActionsCellItem
-            key="open"
-            label="Open"
-            icon={
-              <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
-                Open
-              </Typography>
-            }
-            onClick={() => onOpen(params.row)}
-          />,
+          buildGridAction({
+            key: "view",
+            label: "View",
+            icon: VisibilityOutlinedIcon,
+            color: "primary.main",
+            onClick: () => onOpen(params.row),
+          }),
+          buildGridAction({
+            key: "history",
+            label: "History",
+            icon: HistoryIcon,
+            color: "text.secondary",
+            onClick: () => onHistory(params.row),
+          }),
           ...(deletable
             ? [
-                <GridActionsCellItem
-                  key="delete"
-                  label="Delete"
-                  icon={
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: "error.main" }}>
-                      Delete
-                    </Typography>
-                  }
-                  onClick={() => onDelete(params.row)}
-                />,
+                buildGridAction({
+                  key: "delete",
+                  label: "Delete",
+                  icon: DeleteOutlineIcon,
+                  color: "error.main",
+                  onClick: () => onDelete(params.row),
+                }),
               ]
             : []),
         ];

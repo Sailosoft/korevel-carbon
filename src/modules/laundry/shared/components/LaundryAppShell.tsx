@@ -7,7 +7,6 @@ import Container from "@mui/material/Container";
 import Drawer from "@mui/material/Drawer";
 import Fab from "@mui/material/Fab";
 import { useTheme } from "@mui/material/styles";
-import useMediaQuery from "@mui/material/useMediaQuery";
 import { LAUNDRY_SIDEBAR_SX } from "../../theme";
 import { useUiStore } from "../../stores/uiStore";
 import { LaundrySidebarContent } from "./LaundrySidebarContent";
@@ -20,26 +19,10 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
-  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
-  const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
 
   useEffect(() => {
     void useUiStore.persist.rehydrate();
   }, []);
-
-  useEffect(() => {
-    if (!isDesktop || collapsed) return;
-
-    const handleDocumentClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-laundry-sidebar]")) {
-        return;
-      }
-      setSidebarCollapsed(true);
-    };
-
-    document.addEventListener("click", handleDocumentClick);
-    return () => document.removeEventListener("click", handleDocumentClick);
-  }, [collapsed, isDesktop, setSidebarCollapsed]);
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>

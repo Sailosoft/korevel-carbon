@@ -11,26 +11,28 @@ import type { StockRow } from "../types";
 
 export function useStockRows(): StockRow[] | undefined {
   return useLiveQuery(async () => {
-    const [items, orders, lines, consumables] = await Promise.all([
+    const [items, orders, lines, consumables, lineConsumables] = await Promise.all([
       laundryDb.items.toArray(),
       laundryDb.orders.toArray(),
       laundryDb.orderLines.toArray(),
       laundryDb.serviceConsumables.toArray(),
+      laundryDb.orderLineConsumables.toArray(),
     ]);
     const activeItems = sortItemsByName(items.filter((item) => item.deletedAt === null));
-    const reserved = computeReservedMap({ orders, lines, consumables });
+    const reserved = computeReservedMap({ orders, lines, consumables, lineConsumables });
     return buildStockRows(activeItems, reserved);
   }, []);
 }
 
 export function useReservedMap(): Map<string, number> | undefined {
   return useLiveQuery(async () => {
-    const [orders, lines, consumables] = await Promise.all([
+    const [orders, lines, consumables, lineConsumables] = await Promise.all([
       laundryDb.orders.toArray(),
       laundryDb.orderLines.toArray(),
       laundryDb.serviceConsumables.toArray(),
+      laundryDb.orderLineConsumables.toArray(),
     ]);
-    return computeReservedMap({ orders, lines, consumables });
+    return computeReservedMap({ orders, lines, consumables, lineConsumables });
   }, []);
 }
 

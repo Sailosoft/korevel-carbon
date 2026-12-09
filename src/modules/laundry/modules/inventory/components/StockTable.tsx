@@ -3,13 +3,14 @@
 import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
+import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined";
+import TuneIcon from "@mui/icons-material/Tune";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { formatQuantity } from "../../../lib/format";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { StatusChip } from "../../../shared/components/StatusChip";
 import { ITEM_UNIT_LABEL } from "../../catalog/types";
@@ -40,10 +41,10 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
       minWidth: 220,
       valueGetter: (_value, row) => row.item.name,
       renderCell: (params) => (
-        <Stack spacing={0} sx={{ justifyContent: "center", height: "100%" }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        <Stack spacing={0} sx={{ justifyContent: "center", height: "100%", minWidth: 0 }}>
+          <ClickableCell onClick={() => onAdjust(params.row)} title="Adjust stock">
             {params.row.item.name}
-          </Typography>
+          </ClickableCell>
           <Typography variant="caption" color="text.secondary">
             {params.row.item.sku ?? "No SKU"}
           </Typography>
@@ -78,12 +79,14 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
       headerAlign: "right",
       valueGetter: (_value, row) => row.available,
       renderCell: (params) => (
-        <Typography
-          variant="body2"
-          sx={{ fontWeight: 600, color: params.row.available < 0 ? "error.main" : "inherit" }}
-        >
-          {formatQuantity(params.row.available, ITEM_UNIT_LABEL[params.row.item.unit])}
-        </Typography>
+        <GridCell justify="flex-end">
+          <Typography
+            variant="body2"
+            sx={{ fontWeight: 600, color: params.row.available < 0 ? "error.main" : "inherit" }}
+          >
+            {formatQuantity(params.row.available, ITEM_UNIT_LABEL[params.row.item.unit])}
+          </Typography>
+        </GridCell>
       ),
     },
     {
@@ -102,39 +105,40 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
       field: "state",
       headerName: "State",
       width: 110,
-      renderCell: (params) =>
-        params.row.low ? (
-          <StatusChip label="Low" tone="warning" variant="outlined" />
-        ) : (
-          <StatusChip label="OK" tone="success" variant="outlined" />
-        ),
+      align: "center",
+      headerAlign: "center",
+      renderCell: (params) => (
+        <GridCell justify="center">
+          {params.row.low ? (
+            <StatusChip label="Low" tone="warning" variant="outlined" />
+          ) : (
+            <StatusChip label="OK" tone="success" variant="outlined" />
+          )}
+        </GridCell>
+      ),
     },
     {
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 170,
+      width: 100,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => [
-        <GridActionsCellItem
-          key="restock"
-          label="Restock"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "success.main" }}>
-              Restock
-            </Typography>
-          }
-          onClick={() => onRestock(params.row)}
-        />,
-        <GridActionsCellItem
-          key="adjust"
-          label="Adjust"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "warning.main" }}>
-              Adjust
-            </Typography>
-          }
-          onClick={() => onAdjust(params.row)}
-        />,
+        buildGridAction({
+          key: "restock",
+          label: "Restock",
+          icon: AddCircleOutlinedIcon,
+          color: "success.main",
+          onClick: () => onRestock(params.row),
+        }),
+        buildGridAction({
+          key: "adjust",
+          label: "Adjust",
+          icon: TuneIcon,
+          color: "warning.main",
+          onClick: () => onAdjust(params.row),
+        }),
       ],
     },
   ];

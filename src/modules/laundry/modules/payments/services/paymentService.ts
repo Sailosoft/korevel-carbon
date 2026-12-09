@@ -2,7 +2,9 @@ import { laundryDb } from "../../../db/database";
 import type { Payment, PaymentStatus, Refund } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { assertCurrency } from "../../../lib/validation";
+import { formatMoney } from "../../../lib/money";
 import { computeFinancials } from "../../../lib/totals";
+import { recordOrderEvent } from "../../orders/services/orderEventService";
 import type { PaymentInput, RefundInput } from "../types";
 
 const PAYABLE_STATUSES = new Set(["Pending", "Confirmed", "Fulfilled"]);
@@ -12,7 +14,7 @@ export async function recordPayment(input: PaymentInput): Promise<Payment> {
     throw new Error("Payment amount must be greater than zero.");
   }
 
-  return laundryDb.transaction(
+  const payment = await laundryDb.transaction(
     "rw",
     laundryDb.orders,
     laundryDb.payments,
@@ -59,6 +61,13 @@ export async function recordPayment(input: PaymentInput): Promise<Payment> {
       return payment;
     },
   );
+
+  await recordOrderEvent(
+    payment.orderId,
+    "PaymentCollected",
+    `Payment collected: ${formatMoney(payment.amount)} (${payment.method}).`,
+  );
+  return payment;
 }
 
 async function paymentStatusFor(
@@ -79,7 +88,7 @@ export async function refundPayment(input: RefundInput): Promise<Refund> {
     throw new Error("Refund amount must be greater than zero.");
   }
 
-  return laundryDb.transaction(
+  const refund = await laundryDb.transaction(
     "rw",
     laundryDb.payments,
     laundryDb.refunds,
@@ -110,7 +119,7 @@ export async function refundPayment(input: RefundInput): Promise<Refund> {
       }
 
       const now = new Date().toISOString();
-      const refund: Refund = {
+      const nextRefund: Refund = {
         id: newId(ID_PREFIX.refund),
         paymentId: payment.id,
         orderId: order.id,
@@ -121,9 +130,9 @@ export async function refundPayment(input: RefundInput): Promise<Refund> {
         createdAt: now,
         updatedAt: now,
       };
-      await laundryDb.refunds.add(refund);
+      await laundryDb.refunds.add(nextRefund);
 
-      const nextStatus = await paymentStatusFor(payment, paymentRefunds, refund.amount);
+      const nextStatus = await paymentStatusFor(payment, paymentRefunds, nextRefund.amount);
       await laundryDb.payments.put({ ...payment, status: nextStatus, updatedAt: now });
 
       const [orderPayments, orderRefunds] = await Promise.all([
@@ -142,7 +151,14 @@ export async function refundPayment(input: RefundInput): Promise<Refund> {
         await laundryDb.orders.put({ ...order, updatedAt: now });
       }
 
-      return refund;
+      return nextRefund;
     },
   );
+
+  await recordOrderEvent(
+    refund.orderId,
+    "RefundIssued",
+    `Refund issued: ${formatMoney(refund.amount)}.`,
+  );
+  return refund;
 }

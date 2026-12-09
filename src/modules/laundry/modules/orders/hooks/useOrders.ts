@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { AppliedDiscount, Order } from "../../../db/types";
+import type { AppliedDiscount, Order, OrderLineConsumable } from "../../../db/types";
 import { computeFinancials } from "../../../lib/totals";
 import type { OrderDetailBundle, OrderListRow } from "../types";
 
@@ -39,6 +39,15 @@ export function useOrderListRows(): OrderListRow[] | undefined {
         };
       });
   }, []);
+}
+
+export function useOrderLineConsumables(
+  lineId: string | null,
+): OrderLineConsumable[] | undefined {
+  return useLiveQuery(async () => {
+    if (!lineId) return [];
+    return laundryDb.orderLineConsumables.where("orderLineId").equals(lineId).toArray();
+  }, [lineId]);
 }
 
 export function useOrderDetail(

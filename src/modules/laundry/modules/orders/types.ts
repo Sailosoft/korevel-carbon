@@ -30,6 +30,12 @@ export type LineInput = {
   unitPriceMinor?: number;
   count: number;
   taxRate: number;
+  consumables?: LineConsumableInput[];
+};
+
+export type LineConsumableInput = {
+  itemId: string;
+  quantity: number;
 };
 
 export type LineUpdateInput = {

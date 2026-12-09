@@ -2,14 +2,14 @@
 
 import Box from "@mui/material/Box";
 import Switch from "@mui/material/Switch";
-import Typography from "@mui/material/Typography";
-import {
-  DataGrid,
-  GridActionsCellItem,
-  type GridColDef,
-} from "@mui/x-data-grid";
+import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import type { Discount } from "../../../db/types";
+import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
+import { GridCell } from "../../../shared/components/GridCell";
+import { buildGridAction } from "../../../shared/components/gridActions";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import {
   discountUsageLabel,
@@ -57,11 +57,11 @@ export function DiscountsTable({
     {
       field: "code",
       headerName: "Code",
-      width: 140,
+      width: 150,
       renderCell: (params) => (
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+        <ClickableCell onClick={() => onEdit(params.row)} title="Open discount" weight={700}>
           {params.row.code}
-        </Typography>
+        </ClickableCell>
       ),
     },
     {
@@ -108,40 +108,40 @@ export function DiscountsTable({
       field: "isActive",
       headerName: "Active",
       width: 100,
+      align: "center",
+      headerAlign: "center",
       renderCell: (params) => (
-        <Switch
-          size="small"
-          checked={params.row.isActive}
-          onChange={() => onToggleActive(params.row)}
-        />
+        <GridCell justify="center">
+          <Switch
+            size="small"
+            checked={params.row.isActive}
+            onChange={() => onToggleActive(params.row)}
+          />
+        </GridCell>
       ),
     },
     {
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 150,
+      width: 100,
+      align: "center",
+      headerAlign: "center",
       getActions: (params) => [
-        <GridActionsCellItem
-          key="edit"
-          label="Edit"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
-              Edit
-            </Typography>
-          }
-          onClick={() => onEdit(params.row)}
-        />,
-        <GridActionsCellItem
-          key="archive"
-          label="Archive"
-          icon={
-            <Typography variant="caption" sx={{ fontWeight: 700, color: "error.main" }}>
-              Archive
-            </Typography>
-          }
-          onClick={() => onArchive(params.row)}
-        />,
+        buildGridAction({
+          key: "edit",
+          label: "Edit",
+          icon: EditOutlinedIcon,
+          color: "primary.main",
+          onClick: () => onEdit(params.row),
+        }),
+        buildGridAction({
+          key: "archive",
+          label: "Archive",
+          icon: ArchiveOutlinedIcon,
+          color: "error.main",
+          onClick: () => onArchive(params.row),
+        }),
       ],
     },
   ];

@@ -25,6 +25,84 @@ export type DashboardData = {
   lowStockItems: DashboardLowStockRow[];
 };
 
+export type TrendPeriod = "today" | "week" | "month";
+
+export type DashboardTrend = {
+  labels: string[];
+  orders: number[];
+  payments: number[];
+};
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function addDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+    date.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+function bucketKey(date: Date, period: TrendPeriod): string {
+  return period === "today" ? `${dayKey(date)}-${date.getHours()}` : dayKey(date);
+}
+
+export function computeTrend(
+  orders: Order[],
+  payments: Payment[],
+  period: TrendPeriod,
+  now = new Date(),
+): DashboardTrend {
+  const labels: string[] = [];
+  const keys: string[] = [];
+  const today = startOfDay(now);
+
+  if (period === "today") {
+    const key = dayKey(today);
+    for (let hour = 0; hour < 24; hour += 1) {
+      keys.push(`${key}-${hour}`);
+      labels.push(`${String(hour).padStart(2, "0")}:00`);
+    }
+  } else {
+    const days = period === "week" ? 7 : 30;
+    for (let offset = days - 1; offset >= 0; offset -= 1) {
+      const date = addDays(today, -offset);
+      keys.push(dayKey(date));
+      labels.push(
+        date.toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          ...(period === "week" ? { weekday: "short" } : {}),
+        }),
+      );
+    }
+  }
+
+  const indexByKey = new Map(keys.map((key, index) => [key, index]));
+  const orderBuckets = new Array<number>(keys.length).fill(0);
+  const paymentBuckets = new Array<number>(keys.length).fill(0);
+
+  const activeOrders = orders.filter((order) => order.deletedAt === null);
+  for (const order of activeOrders) {
+    const index = indexByKey.get(bucketKey(new Date(order.createdAt), period));
+    if (index !== undefined) orderBuckets[index] += 1;
+  }
+
+  for (const payment of payments) {
+    if (payment.paidAt === null) continue;
+    const index = indexByKey.get(bucketKey(new Date(payment.paidAt), period));
+    if (index !== undefined) paymentBuckets[index] += 1;
+  }
+
+  return { labels, orders: orderBuckets, payments: paymentBuckets };
+}
+
 const OPEN_STATUSES = new Set(["Pending", "Confirmed", "Fulfilled"]);
 
 export function emptyStatusCounts(): Record<OrderStatus, number> {

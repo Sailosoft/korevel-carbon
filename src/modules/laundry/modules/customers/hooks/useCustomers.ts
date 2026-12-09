@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { Customer, CustomerContact } from "../../../db/types";
+import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import { sortCustomersByName } from "../services/customerStats";
 import type { CustomerOption } from "../types";
 
@@ -28,6 +28,31 @@ export function useCustomerContacts(customerId: string | null): CustomerContact[
 
 export function useAllCustomerContacts(): CustomerContact[] | undefined {
   return useLiveQuery(async () => laundryDb.customerContacts.toArray(), []);
+}
+
+export function useCustomerAddresses(customerId: string | null): CustomerAddress[] | undefined {
+  return useLiveQuery(async () => {
+    if (!customerId) return [];
+    return laundryDb.customerAddresses.where("customerId").equals(customerId).toArray();
+  }, [customerId]);
+}
+
+export function useAllCustomerAddresses(): CustomerAddress[] | undefined {
+  return useLiveQuery(async () => laundryDb.customerAddresses.toArray(), []);
+}
+
+export function usePrimaryCustomerAddress(
+  customerId: string | null,
+): CustomerAddress | null | undefined {
+  return useLiveQuery(async () => {
+    if (!customerId) return null;
+    const addresses = await laundryDb.customerAddresses
+      .where("customerId")
+      .equals(customerId)
+      .toArray();
+    if (addresses.length === 0) return null;
+    return addresses.find((address) => address.isPrimary) ?? addresses[0];
+  }, [customerId]);
 }
 
 export function useCustomerOptions(): CustomerOption[] | undefined {

@@ -18,8 +18,12 @@ import { PageHeader } from "../../../shared/components/PageHeader";
 import { SectionCard } from "../../../shared/components/SectionCard";
 import { useUiStore } from "../../../stores/uiStore";
 import { useActiveValidDiscounts } from "../../discounts/hooks/useDiscounts";
+import { EmployeeChips } from "../../employees/components/EmployeeChips";
+import { useEmployeesByOrder } from "../../fulfillment/hooks/useFulfillment";
+import { AssignEmployeesDialog } from "../../fulfillment/components/AssignEmployeesDialog";
 import { PaymentDialog, RefundDialog } from "../../payments/components/PaymentDialogs";
 import { useOrderDetail } from "../hooks/useOrders";
+import { useOrderEvents } from "../hooks/useOrderEvents";
 import { transitionLine, removeLine } from "../services/lineService";
 import { cancelOrder, confirmOrder, fulfillOrder, placeOrder } from "../services/orderService";
 import { removeDiscount } from "../services/orderTotalsService";
@@ -44,10 +48,13 @@ type OrderDetailPageProps = {
 export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const detail = useOrderDetail(orderId);
   const discounts = useActiveValidDiscounts();
+  const employeesByOrder = useEmployeesByOrder();
+  const events = useOrderEvents(orderId);
   const notify = useUiStore((state) => state.notify);
 
   const [lineDialog, setLineDialog] = useState<LineDialogState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   const [applyDiscountOpen, setApplyDiscountOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<{
@@ -87,6 +94,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
 
   const { order, customer, lines, appliedDiscounts, discounts: allDiscounts, payments, refunds } =
     detail;
+  const team = employeesByOrder?.get(order.id) ?? [];
   const financials = computeFinancials(order, payments, refunds);
   const canCancel = order.status === "Draft" || order.status === "Pending" || order.status === "Confirmed";
   const pendingLines = lines.filter(
@@ -176,6 +184,16 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         actions={
           <>
             <OrderStatusChip status={order.status} />
+            <Button
+              component={Link}
+              href={`/modules/laundry/fulfillment?orderId=${order.id}` as Route}
+              color="inherit"
+            >
+              Fulfillment
+            </Button>
+            <Button variant="outlined" onClick={() => setTeamOpen(true)}>
+              Manage team
+            </Button>
             <Button component={Link} href={ORDERS_HREF} color="inherit">
               Back to orders
             </Button>
@@ -210,6 +228,14 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
               Cancelled
             </Typography>
             <Typography variant="body2">{formatDateTime(order.cancelledAt)}</Typography>
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <Typography variant="caption" color="text.secondary">
+              Assigned team
+            </Typography>
+            <Box sx={{ mt: 0.5 }}>
+              <EmployeeChips employees={team} emptyLabel="No employees assigned yet" />
+            </Box>
           </Grid>
           {order.notes ? (
             <Grid size={{ xs: 12 }}>
@@ -305,6 +331,41 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         </Grid>
       </Grid>
 
+      <SectionCard sx={{ p: 2.5 }}>
+        <Stack spacing={2}>
+          <Typography variant="h6" component="h2">
+            Order history
+          </Typography>
+          {events === undefined ? (
+            <Typography variant="body2" color="text.secondary">
+              Loading movements…
+            </Typography>
+          ) : events.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No recorded movements yet.
+            </Typography>
+          ) : (
+            <Stack spacing={1.5}>
+              {events.map((event) => (
+                <Stack
+                  key={event.id}
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={0.5}
+                  sx={{ justifyContent: "space-between" }}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {event.message}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+                    {formatDateTime(event.createdAt)}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      </SectionCard>
+
       <LineDialog
         open={lineDialog !== null}
         order={order}
@@ -354,6 +415,12 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         confirmLabel="Cancel line"
         onConfirm={handleCancelLine}
         onClose={() => setCancelLineTarget(null)}
+      />
+      <AssignEmployeesDialog
+        open={teamOpen}
+        orderId={order.id}
+        currentEmployeeIds={team.map((employee) => employee.id)}
+        onClose={() => setTeamOpen(false)}
       />
     </Stack>
   );

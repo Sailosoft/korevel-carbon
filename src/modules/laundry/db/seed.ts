@@ -1,12 +1,15 @@
 import { laundryDb } from "./database";
 import {
   SEED_APPLIED_DISCOUNTS,
+  SEED_CUSTOMER_ADDRESSES,
   SEED_CUSTOMER_CONTACTS,
   SEED_CUSTOMERS,
   SEED_DISCOUNT_ITEMS,
   SEED_DISCOUNT_SERVICES,
   SEED_DISCOUNTS,
+  SEED_EMPLOYEES,
   SEED_ITEMS,
+  SEED_ORDER_EMPLOYEES,
   SEED_ORDER_LINES,
   SEED_ORDERS,
   SEED_PAYMENTS,
@@ -47,9 +50,12 @@ async function runSeed(): Promise<void> {
     [
       laundryDb.customers,
       laundryDb.customerContacts,
+      laundryDb.customerAddresses,
       laundryDb.services,
       laundryDb.serviceConsumables,
       laundryDb.items,
+      laundryDb.employees,
+      laundryDb.orderEmployees,
       laundryDb.orders,
       laundryDb.orderLines,
       laundryDb.discounts,
@@ -63,9 +69,12 @@ async function runSeed(): Promise<void> {
     async () => {
       await laundryDb.customers.bulkPut(SEED_CUSTOMERS);
       await laundryDb.customerContacts.bulkPut(SEED_CUSTOMER_CONTACTS);
+      await laundryDb.customerAddresses.bulkPut(SEED_CUSTOMER_ADDRESSES);
       await laundryDb.services.bulkPut(SEED_SERVICES);
       await laundryDb.serviceConsumables.bulkPut(SEED_SERVICE_CONSUMABLES);
       await laundryDb.items.bulkPut(SEED_ITEMS);
+      await laundryDb.employees.bulkPut(SEED_EMPLOYEES);
+      await laundryDb.orderEmployees.bulkPut(SEED_ORDER_EMPLOYEES);
       await laundryDb.discounts.bulkPut(SEED_DISCOUNTS);
       await laundryDb.discountServices.bulkPut(SEED_DISCOUNT_SERVICES);
       await laundryDb.discountItems.bulkPut(SEED_DISCOUNT_ITEMS);
