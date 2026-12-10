@@ -24,7 +24,7 @@ type LaundrySidebarContentProps = {
   onNavigate?: () => void;
 };
 
-const BRAND_TILE_SX = {
+export const LAUNDRY_BRAND_TILE_SX = {
   width: 36,
   height: 36,
   flexShrink: 0,
@@ -72,7 +72,7 @@ export function LaundrySidebarContent({
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={toggleSidebarCollapsed}
             sx={{
-              ...BRAND_TILE_SX,
+              ...LAUNDRY_BRAND_TILE_SX,
               position: "relative",
               p: 0,
               "& .brand-initial, & .brand-chevron": {
@@ -99,7 +99,7 @@ export function LaundrySidebarContent({
             </Box>
           </IconButton>
         ) : (
-          <Box aria-hidden sx={BRAND_TILE_SX}>
+          <Box aria-hidden sx={LAUNDRY_BRAND_TILE_SX}>
             L
           </Box>
         )}

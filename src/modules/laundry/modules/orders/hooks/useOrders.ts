@@ -1,6 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { AppliedDiscount, Order, OrderLineConsumable } from "../../../db/types";
+import type {
+  AppliedDiscount,
+  Employee,
+  Order,
+  OrderEmployee,
+  OrderLineConsumable,
+  OrderTag,
+  Tag,
+} from "../../../db/types";
 import { computeFinancials } from "../../../lib/totals";
 import type { OrderDetailBundle, OrderListRow } from "../types";
 
@@ -15,13 +23,44 @@ export function useOrders(): Order[] | undefined {
 
 export function useOrderListRows(): OrderListRow[] | undefined {
   return useLiveQuery(async () => {
-    const [orders, customers, payments, refunds] = await Promise.all([
-      laundryDb.orders.toArray(),
-      laundryDb.customers.toArray(),
-      laundryDb.payments.toArray(),
-      laundryDb.refunds.toArray(),
-    ]);
+    const [orders, customers, payments, refunds, employees, assignments, tags, orderTags] =
+      await Promise.all([
+        laundryDb.orders.toArray(),
+        laundryDb.customers.toArray(),
+        laundryDb.payments.toArray(),
+        laundryDb.refunds.toArray(),
+        laundryDb.employees.toArray(),
+        laundryDb.orderEmployees.toArray(),
+        laundryDb.tags.toArray(),
+        laundryDb.orderTags.toArray(),
+      ]);
     const customersById = new Map(customers.map((customer) => [customer.id, customer]));
+    const employeesById = new Map(employees.map((employee) => [employee.id, employee]));
+    const tagsById = new Map(tags.map((tag) => [tag.id, tag]));
+
+    const employeesByOrder = new Map<string, Employee[]>();
+    for (const assignment of assignments as OrderEmployee[]) {
+      const employee = employeesById.get(assignment.employeeId);
+      if (!employee || employee.deletedAt !== null) continue;
+      const list = employeesByOrder.get(assignment.orderId);
+      if (list) list.push(employee);
+      else employeesByOrder.set(assignment.orderId, [employee]);
+    }
+    for (const list of employeesByOrder.values()) {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    const tagsByOrder = new Map<string, Tag[]>();
+    for (const link of orderTags as OrderTag[]) {
+      const tag = tagsById.get(link.tagId);
+      if (!tag) continue;
+      const list = tagsByOrder.get(link.orderId);
+      if (list) list.push(tag);
+      else tagsByOrder.set(link.orderId, [tag]);
+    }
+    for (const list of tagsByOrder.values()) {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
 
     return orders
       .filter((order) => order.deletedAt === null)
@@ -36,6 +75,8 @@ export function useOrderListRows(): OrderListRow[] | undefined {
           paidTotal: financials.paidTotal,
           refundedTotal: financials.refundedTotal,
           outstanding: financials.outstanding,
+          employees: employeesByOrder.get(order.id) ?? [],
+          tags: tagsByOrder.get(order.id) ?? [],
         };
       });
   }, []);

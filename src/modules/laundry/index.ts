@@ -36,7 +36,9 @@ export type {
   OrderLine,
   OrderLineConsumable,
   OrderLineStatus,
+  OrderNote,
   OrderStatus,
+  OrderTag,
   Payment,
   PaymentMethod,
   PaymentStatus,
@@ -45,4 +47,5 @@ export type {
   ServiceConsumable,
   StockMovement,
   StockMovementType,
+  Tag,
 } from "./db/types";

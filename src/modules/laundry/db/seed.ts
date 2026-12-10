@@ -11,12 +11,15 @@ import {
   SEED_ITEMS,
   SEED_ORDER_EMPLOYEES,
   SEED_ORDER_LINES,
+  SEED_ORDER_NOTES,
+  SEED_ORDER_TAGS,
   SEED_ORDERS,
   SEED_PAYMENTS,
   SEED_REFUNDS,
   SEED_SERVICE_CONSUMABLES,
   SEED_SERVICES,
   SEED_STOCK_MOVEMENTS,
+  SEED_TAGS,
 } from "./seedData";
 
 let seedInFlight: Promise<void> | null = null;
@@ -65,6 +68,9 @@ async function runSeed(): Promise<void> {
       laundryDb.payments,
       laundryDb.refunds,
       laundryDb.stockMovements,
+      laundryDb.tags,
+      laundryDb.orderTags,
+      laundryDb.orderNotes,
     ],
     async () => {
       await laundryDb.customers.bulkPut(SEED_CUSTOMERS);
@@ -84,6 +90,9 @@ async function runSeed(): Promise<void> {
       await laundryDb.payments.bulkPut(SEED_PAYMENTS);
       await laundryDb.refunds.bulkPut(SEED_REFUNDS);
       await laundryDb.stockMovements.bulkPut(SEED_STOCK_MOVEMENTS);
+      await laundryDb.tags.bulkPut(SEED_TAGS);
+      await laundryDb.orderTags.bulkPut(SEED_ORDER_TAGS);
+      await laundryDb.orderNotes.bulkPut(SEED_ORDER_NOTES);
     },
   );
 }

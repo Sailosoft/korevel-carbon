@@ -181,6 +181,7 @@ export function ItemDialog({ open, item, onClose }: ItemDialogProps) {
             required
             value={form.price}
             onChange={(event) => setForm((prev) => ({ ...prev, price: event.target.value }))}
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
@@ -191,6 +192,7 @@ export function ItemDialog({ open, item, onClose }: ItemDialogProps) {
             value={form.reorderLevel}
             onChange={(event) => setForm((prev) => ({ ...prev, reorderLevel: event.target.value }))}
             helperText="Optional low-stock threshold."
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
         {item === null ? (
@@ -204,6 +206,7 @@ export function ItemDialog({ open, item, onClose }: ItemDialogProps) {
                 setForm((prev) => ({ ...prev, initialStock: event.target.value }))
               }
               helperText="Writes an opening Restock movement."
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
             />
           </Grid>
         ) : null}

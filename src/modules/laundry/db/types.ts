@@ -8,7 +8,7 @@ export type OrderStatus =
 
 export type OrderLineType = "Service" | "Item" | "Custom";
 
-export type OrderLineStatus = "Received" | "InProgress" | "Ready" | "Delivered" | "Cancelled";
+export type OrderLineStatus = "Received" | "InProgress" | "Ready" | "Claimed" | "Cancelled";
 
 export type ItemUnit = "ml" | "l" | "g" | "kg" | "pcs";
 
@@ -101,7 +101,11 @@ export type OrderEventType =
   | "RefundIssued"
   | "DiscountApplied"
   | "DiscountRemoved"
-  | "EmployeesAssigned";
+  | "EmployeesAssigned"
+  | "NoteAdded"
+  | "NoteUpdated"
+  | "NoteRemoved"
+  | "TagsChanged";
 
 export interface OrderEvent {
   id: string;
@@ -173,13 +177,37 @@ export interface Order {
   shippingFee: number;
   total: number;
   allowNegativeStock: boolean;
-  notes: string | null;
   confirmedAt: string | null;
   fulfilledAt: string | null;
   cancelledAt: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+}
+
+export interface OrderNote {
+  id: string;
+  orderId: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  nameKey: string;
+  color: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface OrderTag {
+  id: string;
+  orderId: string;
+  tagId: string;
+  createdAt: string;
 }
 
 export interface OrderLine {

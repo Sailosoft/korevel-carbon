@@ -238,6 +238,7 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
                 setForm((prev) => ({ ...prev, percentage: event.target.value }))
               }
               helperText="0–100"
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
             />
           ) : (
             <TextField
@@ -247,6 +248,7 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
               required
               value={form.amount}
               onChange={(event) => setForm((prev) => ({ ...prev, amount: event.target.value }))}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
             />
           )}
         </Grid>
@@ -308,6 +310,7 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
               setForm((prev) => ({ ...prev, usageLimit: event.target.value }))
             }
             helperText="Blank means unlimited."
+            slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
@@ -342,7 +345,9 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
                 renderValue={(selected) =>
                   selected.length === 0
                     ? "Select services"
-                    : selected.map((id) => serviceLabels.get(id) ?? id).join(", ")
+                    : selected.length <= 2
+                      ? selected.map((id) => serviceLabels.get(id) ?? id).join(", ")
+                      : `${selected.length} services selected`
                 }
               >
                 {(services ?? []).map((service) => (
@@ -372,7 +377,11 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
                   }));
                 }}
                 renderValue={(selected) =>
-                  selected.length === 0 ? "Select items" : selected.map((id) => itemLabels.get(id) ?? id).join(", ")
+                  selected.length === 0
+                    ? "Select items"
+                    : selected.length <= 2
+                      ? selected.map((id) => itemLabels.get(id) ?? id).join(", ")
+                      : `${selected.length} items selected`
                 }
               >
                 {(items ?? []).map((item) => (

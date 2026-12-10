@@ -113,18 +113,24 @@ export function CatalogPage() {
   const loading = services === undefined || items === undefined || consumables === undefined;
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Catalog"
         subtitle="Services sold to customers and the physical items they consume or that are sold as add-ons."
       />
       <Tabs
         value={tab}
+        variant="fullWidth"
         onChange={(_event, value: CatalogTab) => {
           setTab(value);
           setSearch("");
         }}
-        sx={{ borderBottom: 1, borderColor: "divider" }}
+        sx={{
+          borderBottom: 1,
+          borderColor: "divider",
+          minHeight: 48,
+          "& .MuiTab-root": { minHeight: 48 },
+        }}
       >
         <Tab value="services" label="Services" />
         <Tab value="items" label="Items" />

@@ -77,7 +77,11 @@ export function OrderPaymentsPanel({
                 sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" } }}
               >
                 <Stack spacing={0.25}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}
+                  >
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {formatMoney(payment.amount)} · {PAYMENT_METHOD_LABEL[payment.method]}
                     </Typography>

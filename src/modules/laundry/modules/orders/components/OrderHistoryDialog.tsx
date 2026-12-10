@@ -9,6 +9,8 @@ import Divider from "@mui/material/Divider";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { formatDateTime } from "../../../lib/format";
 import { useOrderEvents } from "../hooks/useOrderEvents";
 
@@ -25,11 +27,22 @@ export function OrderHistoryDialog({
   orderNumber,
   onClose,
 }: OrderHistoryDialogProps) {
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const events = useOrderEvents(open ? orderId : null);
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700 }}>Order history — {orderNumber}</DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      fullScreen={isPhone}
+      slotProps={{ paper: { sx: isPhone ? { borderRadius: 0 } : undefined } }}
+    >
+      <DialogTitle sx={{ fontWeight: 700, pr: 2 }}>
+        Order history — {orderNumber}
+      </DialogTitle>
       <DialogContent dividers>
         {events === undefined ? (
           <Typography variant="body2" color="text.secondary">
@@ -66,8 +79,10 @@ export function OrderHistoryDialog({
           </Stack>
         )}
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2 }}>
-        <Button onClick={onClose} color="inherit">
+      <DialogActions
+        sx={{ px: { xs: 2, sm: 3 }, py: 2, pb: "calc(16px + env(safe-area-inset-bottom))" }}
+      >
+        <Button onClick={onClose} color="inherit" sx={{ width: { xs: "100%", sm: "auto" } }}>
           Close
         </Button>
       </DialogActions>

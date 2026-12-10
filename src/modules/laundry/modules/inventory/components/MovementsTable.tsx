@@ -1,15 +1,25 @@
 "use client";
 
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
+import Link from "next/link";
 import type { Route } from "next";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Item, StockMovement } from "../../../db/types";
 import { formatDateTime, formatQuantity } from "../../../lib/format";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import { StatusChip } from "../../../shared/components/StatusChip";
 import { ITEM_UNIT_LABEL } from "../../catalog/types";
 import { movementTone, STOCK_MOVEMENT_LABEL } from "../types";
@@ -21,7 +31,7 @@ type MovementsTableProps = {
   loading: boolean;
 };
 
-function MovementsEmptyOverlay() {
+function MovementsEmptyState() {
   return (
     <EmptyState
       title="No stock movements"
@@ -30,19 +40,24 @@ function MovementsEmptyOverlay() {
   );
 }
 
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { orderId: false, allowNegativeOverride: false, note: false },
+  md: { allowNegativeOverride: false, note: false },
+};
+
 export function MovementsTable({ rows, itemsById, orderNumberById, loading }: MovementsTableProps) {
   const columns: GridColDef<StockMovement>[] = [
     {
       field: "createdAt",
       headerName: "When",
-      width: 170,
+      width: 150,
       valueFormatter: (value) => formatDateTime(value ? String(value) : null),
     },
     {
       field: "itemId",
       headerName: "Item",
       flex: 1,
-      minWidth: 200,
+      minWidth: 170,
       valueGetter: (_value, row) => itemsById.get(row.itemId)?.name ?? "Unknown item",
       renderCell: (params) => {
         const item = itemsById.get(params.row.itemId);
@@ -56,7 +71,7 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "type",
       headerName: "Type",
-      width: 180,
+      width: 140,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -72,7 +87,7 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "quantity",
       headerName: "Quantity",
-      width: 150,
+      width: 120,
       align: "right",
       headerAlign: "right",
       renderCell: (params) => {
@@ -97,7 +112,7 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "orderId",
       headerName: "Order",
-      width: 180,
+      width: 140,
       valueGetter: (_value, row) => (row.orderId ? orderNumberById.get(row.orderId) ?? row.orderId : ""),
       renderCell: (params) => {
         if (!params.row.orderId) {
@@ -117,7 +132,7 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "allowNegativeOverride",
       headerName: "Override",
-      width: 100,
+      width: 90,
       renderCell: (params) =>
         params.row.allowNegativeOverride ? (
           <StatusChip label="Yes" tone="warning" variant="outlined" />
@@ -130,29 +145,84 @@ export function MovementsTable({ rows, itemsById, orderNumberById, loading }: Mo
     {
       field: "note",
       headerName: "Note",
-      width: 200,
+      width: 180,
       valueFormatter: (value) => (value ? String(value) : "—"),
     },
   ];
 
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 560, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: MovementsEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
-        />
-      </Box>
-    </SectionCard>
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<MovementsEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 560px)"
+      renderMobileCard={(movement) => {
+        const item = itemsById.get(movement.itemId);
+        const unit = item ? ITEM_UNIT_LABEL[item.unit] : "";
+        const orderLabel = movement.orderId
+          ? orderNumberById.get(movement.orderId) ?? movement.orderId
+          : null;
+        return (
+          <MobileRecordCard
+            primary={item?.name ?? "Unknown item"}
+            secondary={formatDateTime(movement.createdAt)}
+            status={
+              <StatusChip
+                label={STOCK_MOVEMENT_LABEL[movement.type]}
+                tone={movementTone(movement.type)}
+                variant="outlined"
+              />
+            }
+            meta={
+              <Stack spacing={0.5}>
+                <MobileField
+                  label="Quantity"
+                  value={`${movement.quantity > 0 ? "+" : ""}${formatQuantity(
+                    movement.quantity,
+                    unit,
+                  )}`}
+                  strong
+                  tone={movement.quantity < 0 ? "error" : "success"}
+                />
+                {orderLabel ? (
+                  <Stack
+                    direction="row"
+                    spacing={0.5}
+                    sx={{ alignItems: "center", justifyContent: "space-between" }}
+                  >
+                    <Typography variant="caption" color="text.secondary">
+                      Order
+                    </Typography>
+                    <Box
+                      component={Link}
+                      href={`/modules/laundry/orders/${movement.orderId}` as Route}
+                      sx={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 0.5,
+                        color: "primary.main",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        textDecoration: "none",
+                        "&:hover": { textDecoration: "underline" },
+                      }}
+                    >
+                      {orderLabel}
+                      <OpenInNewIcon sx={{ fontSize: 14 }} />
+                    </Box>
+                  </Stack>
+                ) : null}
+                {movement.note ? (
+                  <MobileField label="Note" value={movement.note} tone="muted" />
+                ) : null}
+              </Stack>
+            }
+          />
+        );
+      }}
+    />
   );
 }

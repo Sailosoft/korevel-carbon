@@ -1,16 +1,24 @@
 "use client";
 
-import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Employee } from "../../../db/types";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 
 type EmployeesTableProps = {
   rows: Employee[];
@@ -21,7 +29,7 @@ type EmployeesTableProps = {
   onToggleActive: (employee: Employee) => void;
 };
 
-function EmployeesEmptyOverlay() {
+function EmployeesEmptyState() {
   return (
     <EmptyState
       title="No employees found"
@@ -29,6 +37,11 @@ function EmployeesEmptyOverlay() {
     />
   );
 }
+
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { phone: false, orderCount: false },
+  md: { orderCount: false },
+};
 
 export function EmployeesTable({
   rows,
@@ -43,7 +56,7 @@ export function EmployeesTable({
       field: "name",
       headerName: "Employee",
       flex: 1,
-      minWidth: 220,
+      minWidth: 180,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open employee">
           {params.row.name}
@@ -53,19 +66,19 @@ export function EmployeesTable({
     {
       field: "role",
       headerName: "Role",
-      width: 180,
+      width: 150,
       valueFormatter: (value) => (value ? String(value) : "—"),
     },
     {
       field: "phone",
       headerName: "Phone",
-      width: 160,
+      width: 140,
       valueFormatter: (value) => (value ? String(value) : "—"),
     },
     {
       field: "orderCount",
       headerName: "Assigned orders",
-      width: 140,
+      width: 120,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => orderCountByEmployee.get(row.id) ?? 0,
@@ -73,7 +86,7 @@ export function EmployeesTable({
     {
       field: "isActive",
       headerName: "Active",
-      width: 100,
+      width: 90,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -82,6 +95,7 @@ export function EmployeesTable({
             size="small"
             checked={params.row.isActive}
             onChange={() => onToggleActive(params.row)}
+            slotProps={{ input: { "aria-label": `Toggle ${params.row.name}` } }}
           />
         </GridCell>
       ),
@@ -112,24 +126,58 @@ export function EmployeesTable({
     },
   ];
 
+  const mobileActions = (employee: Employee): MobileAction[] => [
+    {
+      key: "edit",
+      label: "Edit employee",
+      icon: EditOutlinedIcon,
+      color: "primary.main",
+      onClick: () => onEdit(employee),
+    },
+    {
+      key: "archive",
+      label: "Archive employee",
+      icon: ArchiveOutlinedIcon,
+      color: "error.main",
+      onClick: () => onArchive(employee),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 600, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: EmployeesEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<EmployeesEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 600px)"
+      renderMobileCard={(employee) => (
+        <MobileRecordCard
+          primary={employee.name}
+          secondary={employee.role ?? "No role set"}
+          trailing={
+            <Switch
+              size="small"
+              checked={employee.isActive}
+              onChange={() => onToggleActive(employee)}
+              slotProps={{ input: { "aria-label": `Toggle ${employee.name}` } }}
+            />
+          }
+          onOpen={() => onEdit(employee)}
+          actions={mobileActions(employee)}
+          meta={
+            <Stack spacing={0.5}>
+              <MobileField label="Phone" value={employee.phone ?? "—"} />
+              <MobileField
+                label="Assigned orders"
+                value={orderCountByEmployee.get(employee.id) ?? 0}
+                tone="muted"
+              />
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

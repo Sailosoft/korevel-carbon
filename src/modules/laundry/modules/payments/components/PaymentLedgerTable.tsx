@@ -1,15 +1,26 @@
 "use client";
 
-import Box from "@mui/material/Box";
+import Link from "next/link";
 import type { Route } from "next";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { PaymentStatus } from "../../../db/types";
 import { formatDateTime } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import { StatusChip, type StatusTone } from "../../../shared/components/StatusChip";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, type LedgerRow } from "../types";
 
@@ -27,7 +38,7 @@ type PaymentLedgerTableProps = {
   loading: boolean;
 };
 
-function LedgerEmptyOverlay() {
+function LedgerEmptyState() {
   return (
     <EmptyState
       title="No payments yet"
@@ -36,19 +47,35 @@ function LedgerEmptyOverlay() {
   );
 }
 
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: {
+    customerName: false,
+    method: false,
+    refunded: false,
+    reference: false,
+    refundCount: false,
+  },
+  md: {
+    method: false,
+    refunded: false,
+    reference: false,
+    refundCount: false,
+  },
+};
+
 export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
   const columns: GridColDef<LedgerRow>[] = [
     {
       field: "paidAt",
       headerName: "Paid at",
-      width: 170,
+      width: 150,
       valueGetter: (_value, row) => row.payment.paidAt,
       valueFormatter: (value) => formatDateTime(value ? String(value) : null),
     },
     {
       field: "orderNumber",
       headerName: "Order",
-      width: 190,
+      width: 150,
       valueGetter: (_value, row) => row.orderNumber,
       renderCell: (params) => (
         <ClickableCell
@@ -63,19 +90,19 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
       field: "customerName",
       headerName: "Customer",
       flex: 1,
-      minWidth: 180,
+      minWidth: 160,
       valueGetter: (_value, row) => row.customerName,
     },
     {
       field: "method",
       headerName: "Method",
-      width: 140,
+      width: 120,
       valueGetter: (_value, row) => PAYMENT_METHOD_LABEL[row.payment.method],
     },
     {
       field: "amount",
       headerName: "Amount",
-      width: 130,
+      width: 100,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => row.payment.amount,
@@ -84,7 +111,7 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
     {
       field: "refunded",
       headerName: "Refunded",
-      width: 130,
+      width: 100,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => row.refunded,
@@ -93,7 +120,7 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
     {
       field: "status",
       headerName: "Status",
-      width: 160,
+      width: 120,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -109,14 +136,14 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
     {
       field: "reference",
       headerName: "Reference",
-      width: 170,
+      width: 150,
       valueGetter: (_value, row) => row.payment.transactionReference ?? "",
       valueFormatter: (value) => (value ? String(value) : "—"),
     },
     {
       field: "refundCount",
       headerName: "Refunds",
-      width: 100,
+      width: 90,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => row.refunds.length,
@@ -124,24 +151,75 @@ export function PaymentLedgerTable({ rows, loading }: PaymentLedgerTableProps) {
   ];
 
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 600, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          getRowId={(row) => row.payment.id}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: LedgerEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.payment.id}
+      loading={loading}
+      emptyState={<LedgerEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 600px)"
+      renderMobileCard={(row) => (
+        <MobileRecordCard
+          primary={row.orderNumber}
+          secondary={row.customerName}
+          status={
+            <StatusChip
+              label={PAYMENT_STATUS_LABEL[row.payment.status]}
+              tone={STATUS_TONE[row.payment.status]}
+              variant="outlined"
+            />
+          }
+          meta={
+            <Stack spacing={0.5}>
+              <MobileField label="Amount" value={formatMoney(row.payment.amount)} strong />
+              <MobileField label="Refunded" value={formatMoney(row.refunded)} tone="muted" />
+              <MobileField
+                label="Method"
+                value={PAYMENT_METHOD_LABEL[row.payment.method]}
+                tone="muted"
+              />
+              <MobileField
+                label="Paid at"
+                value={formatDateTime(row.payment.paidAt)}
+                tone="muted"
+              />
+              {row.payment.transactionReference ? (
+                <MobileField
+                  label="Reference"
+                  value={row.payment.transactionReference}
+                  tone="muted"
+                />
+              ) : null}
+              <Stack
+                direction="row"
+                sx={{ justifyContent: "space-between", alignItems: "center" }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  Order
+                </Typography>
+                <Box
+                  component={Link}
+                  href={`/modules/laundry/orders/${row.payment.orderId}` as Route}
+                  sx={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 0.5,
+                    color: "primary.main",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    textDecoration: "none",
+                    "&:hover": { textDecoration: "underline" },
+                  }}
+                >
+                  {row.orderNumber}
+                  <OpenInNewIcon sx={{ fontSize: 14 }} />
+                </Box>
+              </Stack>
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

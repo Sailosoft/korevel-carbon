@@ -1,17 +1,24 @@
 "use client";
 
-import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import { formatDate } from "../../../lib/format";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import { addressLabel, mainContactOf, primaryAddressOf } from "../services/customerStats";
 
 type CustomersTableProps = {
@@ -23,7 +30,7 @@ type CustomersTableProps = {
   onDelete: (customer: Customer) => void;
 };
 
-function CustomersEmptyOverlay() {
+function CustomersEmptyState() {
   return (
     <EmptyState
       title="No customers match this search"
@@ -31,6 +38,16 @@ function CustomersEmptyOverlay() {
     />
   );
 }
+
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: {
+    primaryAddress: false,
+    contactCount: false,
+    addressCount: false,
+    createdAt: false,
+  },
+  md: { contactCount: false, addressCount: false, createdAt: false },
+};
 
 export function CustomersTable({
   rows,
@@ -45,7 +62,7 @@ export function CustomersTable({
       field: "name",
       headerName: "Customer",
       flex: 1,
-      minWidth: 220,
+      minWidth: 180,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open customer">
           {params.row.name}
@@ -55,7 +72,7 @@ export function CustomersTable({
     {
       field: "mainContact",
       headerName: "Main contact",
-      width: 180,
+      width: 150,
       valueGetter: (_value, row) => mainContactOf(contactsByCustomer.get(row.id))?.contactNumber ?? "",
       renderCell: (params) => {
         const main = mainContactOf(contactsByCustomer.get(params.row.id));
@@ -73,7 +90,7 @@ export function CustomersTable({
       field: "primaryAddress",
       headerName: "Primary address",
       flex: 1,
-      minWidth: 220,
+      minWidth: 180,
       valueGetter: (_value, row) => {
         const address = primaryAddressOf(addressesByCustomer.get(row.id));
         return address ? addressLabel(address) : "";
@@ -110,7 +127,7 @@ export function CustomersTable({
     {
       field: "addressCount",
       headerName: "Addresses",
-      width: 110,
+      width: 100,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => addressesByCustomer.get(row.id)?.length ?? 0,
@@ -118,7 +135,7 @@ export function CustomersTable({
     {
       field: "createdAt",
       headerName: "Added",
-      width: 130,
+      width: 115,
       valueFormatter: (value) => formatDate(value ? String(value) : null),
     },
     {
@@ -147,24 +164,64 @@ export function CustomersTable({
     },
   ];
 
+  const mobileActions = (customer: Customer): MobileAction[] => [
+    {
+      key: "edit",
+      label: "Edit customer",
+      icon: EditOutlinedIcon,
+      color: "primary.main",
+      onClick: () => onEdit(customer),
+    },
+    {
+      key: "delete",
+      label: "Archive customer",
+      icon: DeleteOutlineIcon,
+      color: "error.main",
+      onClick: () => onDelete(customer),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 620, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: CustomersEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
-        />
-      </Box>
-    </SectionCard>
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<CustomersEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 620px)"
+      renderMobileCard={(customer) => {
+        const main = mainContactOf(contactsByCustomer.get(customer.id));
+        const address = primaryAddressOf(addressesByCustomer.get(customer.id));
+        return (
+          <MobileRecordCard
+            primary={customer.name}
+            secondary={main?.contactNumber ?? "No contact number"}
+            onOpen={() => onEdit(customer)}
+            actions={mobileActions(customer)}
+            meta={
+              <Stack spacing={0.5}>
+                <MobileField
+                  label="Address"
+                  value={address ? addressLabel(address) : "No address"}
+                  tone={address ? undefined : "muted"}
+                />
+                <MobileField
+                  label="Contacts / addresses"
+                  value={`${contactsByCustomer.get(customer.id)?.length ?? 0} / ${
+                    addressesByCustomer.get(customer.id)?.length ?? 0
+                  }`}
+                />
+                <MobileField
+                  label="Added"
+                  value={formatDate(customer.createdAt)}
+                  tone="muted"
+                />
+              </Stack>
+            }
+          />
+        );
+      }}
+    />
   );
 }

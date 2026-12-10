@@ -9,6 +9,8 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 
 export type FormDialogProps = {
   open: boolean;
@@ -27,6 +29,7 @@ export type FormDialogProps = {
   maxWidth?: DialogProps["maxWidth"];
   fullWidth?: boolean;
   dividers?: boolean;
+  fullScreenOnMobile?: boolean;
 };
 
 export function FormDialog({
@@ -46,7 +49,12 @@ export function FormDialog({
   maxWidth = "sm",
   fullWidth = true,
   dividers = true,
+  fullScreenOnMobile = maxWidth !== "xs",
 }: FormDialogProps) {
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
+  const fullScreen = isPhone && fullScreenOnMobile;
+
   const handleClose = () => {
     if (!busy) onClose();
   };
@@ -70,9 +78,20 @@ export function FormDialog({
     ) : null);
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth={maxWidth} fullWidth={fullWidth}>
-      <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
-      <DialogContent dividers={dividers}>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth={maxWidth}
+      fullWidth={fullWidth}
+      fullScreen={fullScreen}
+      slotProps={{
+        paper: {
+          sx: fullScreen ? { borderRadius: 0 } : undefined,
+        },
+      }}
+    >
+      <DialogTitle sx={{ fontWeight: 700, pr: 2 }}>{title}</DialogTitle>
+      <DialogContent dividers={dividers} sx={{ px: { xs: 2, sm: 3 } }}>
         <Stack spacing={2} sx={{ pt: dividers ? 0.5 : 0 }}>
           {description ? (
             <Typography variant="body2" color="text.secondary">
@@ -83,7 +102,21 @@ export function FormDialog({
           {children}
         </Stack>
       </DialogContent>
-      {footer ? <DialogActions sx={{ px: 3, py: 2 }}>{footer}</DialogActions> : null}
+      {footer ? (
+        <DialogActions
+          sx={{
+            px: { xs: 2, sm: 3 },
+            py: 2,
+            pb: "calc(16px + env(safe-area-inset-bottom))",
+            flexDirection: { xs: "column", sm: "row" },
+            alignItems: { xs: "stretch", sm: "center" },
+            "& > :not(style)": { width: { xs: "100%", sm: "auto" } },
+            "& > :not(style) ~ :not(style)": { ml: { xs: 0, sm: 1 } },
+          }}
+        >
+          {footer}
+        </DialogActions>
+      ) : null}
     </Dialog>
   );
 }

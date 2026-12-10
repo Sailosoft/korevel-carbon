@@ -62,7 +62,7 @@ export function DiscountsPage() {
   };
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Discounts"
         subtitle="Percentage or fixed-amount discounts scoped to whole orders, lines, services, or items."

@@ -3,12 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Grid from "@mui/material/Grid";
+import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import type { AppliedDiscount, OrderLine, OrderLineStatus, Payment } from "../../../db/types";
 import { formatDateTime } from "../../../lib/format";
 import { computeFinancials } from "../../../lib/totals";
@@ -22,6 +28,9 @@ import { EmployeeChips } from "../../employees/components/EmployeeChips";
 import { useEmployeesByOrder } from "../../fulfillment/hooks/useFulfillment";
 import { AssignEmployeesDialog } from "../../fulfillment/components/AssignEmployeesDialog";
 import { PaymentDialog, RefundDialog } from "../../payments/components/PaymentDialogs";
+import { OrderTagsDialog } from "../../tags/components/OrderTagsDialog";
+import { TagChips } from "../../tags/components/TagChips";
+import { useOrderTags } from "../../tags/hooks/useTags";
 import { useOrderDetail } from "../hooks/useOrders";
 import { useOrderEvents } from "../hooks/useOrderEvents";
 import { transitionLine, removeLine } from "../services/lineService";
@@ -32,6 +41,7 @@ import { ApplyDiscountDialog } from "./ApplyDiscountDialog";
 import { LineDialog } from "./LineDialog";
 import { OrderDiscountsPanel } from "./OrderDiscountsPanel";
 import { OrderLinesTable } from "./OrderLinesTable";
+import { OrderNotesPanel } from "./OrderNotesPanel";
 import { OrderPaymentsPanel } from "./OrderPaymentsPanel";
 import { OrderSettingsDialog } from "./OrderSettingsDialog";
 import { OrderStatusChip } from "./OrderChips";
@@ -46,15 +56,19 @@ type OrderDetailPageProps = {
 };
 
 export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const detail = useOrderDetail(orderId);
   const discounts = useActiveValidDiscounts();
   const employeesByOrder = useEmployeesByOrder();
+  const orderTags = useOrderTags(orderId);
   const events = useOrderEvents(orderId);
   const notify = useUiStore((state) => state.notify);
 
   const [lineDialog, setLineDialog] = useState<LineDialogState>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [applyDiscountOpen, setApplyDiscountOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refundTarget, setRefundTarget] = useState<{
@@ -63,6 +77,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   } | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelLineTarget, setCancelLineTarget] = useState<OrderLine | null>(null);
+  const [headerMenuAnchor, setHeaderMenuAnchor] = useState<HTMLElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   if (detail === undefined) {
@@ -75,7 +90,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
 
   if (detail === null) {
     return (
-      <Stack spacing={3}>
+      <Stack spacing={{ xs: 2, sm: 3 }}>
         <PageHeader title="Order not found" subtitle="This order may have been deleted." />
         <SectionCard>
           <EmptyState
@@ -97,10 +112,14 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const team = employeesByOrder?.get(order.id) ?? [];
   const financials = computeFinancials(order, payments, refunds);
   const canCancel = order.status === "Draft" || order.status === "Pending" || order.status === "Confirmed";
-  const pendingLines = lines.filter(
-    (line) => line.status !== "Delivered" && line.status !== "Cancelled",
+  const pendingServiceLines = lines.filter(
+    (line) =>
+      line.lineType === "Service" &&
+      line.status !== "Claimed" &&
+      line.status !== "Cancelled",
   );
-  const canFulfill = order.status === "Confirmed" && pendingLines.length === 0 && lines.length > 0;
+  const canFulfill =
+    order.status === "Confirmed" && pendingServiceLines.length === 0 && lines.length > 0;
 
   const run = async (key: string, action: () => Promise<void>, message: string) => {
     if (busy !== null) return;
@@ -177,26 +196,69 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   };
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title={order.orderNumber}
         subtitle={`${customer?.name ?? "Archived customer"} · created ${formatDateTime(order.createdAt)}`}
         actions={
           <>
             <OrderStatusChip status={order.status} />
-            <Button
-              component={Link}
-              href={`/modules/laundry/fulfillment?orderId=${order.id}` as Route}
-              color="inherit"
-            >
-              Fulfillment
-            </Button>
-            <Button variant="outlined" onClick={() => setTeamOpen(true)}>
-              Manage team
-            </Button>
-            <Button component={Link} href={ORDERS_HREF} color="inherit">
-              Back to orders
-            </Button>
+            {isPhone ? (
+              <>
+                <IconButton
+                  aria-label="More order actions"
+                  onClick={(event) => setHeaderMenuAnchor(event.currentTarget)}
+                >
+                  <MoreVertIcon />
+                </IconButton>
+                <Menu
+                  anchorEl={headerMenuAnchor}
+                  open={headerMenuAnchor !== null}
+                  onClose={() => setHeaderMenuAnchor(null)}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={{ vertical: "top", horizontal: "right" }}
+                >
+                  <MenuItem
+                    component={Link}
+                    href={`/modules/laundry/fulfillment?orderId=${order.id}` as Route}
+                    onClick={() => setHeaderMenuAnchor(null)}
+                  >
+                    Fulfillment
+                  </MenuItem>
+                  <MenuItem
+                    onClick={() => {
+                      setHeaderMenuAnchor(null);
+                      setTeamOpen(true);
+                    }}
+                  >
+                    Manage team
+                  </MenuItem>
+                  <MenuItem
+                    component={Link}
+                    href={ORDERS_HREF}
+                    onClick={() => setHeaderMenuAnchor(null)}
+                  >
+                    Back to orders
+                  </MenuItem>
+                </Menu>
+              </>
+            ) : (
+              <>
+                <Button
+                  component={Link}
+                  href={`/modules/laundry/fulfillment?orderId=${order.id}` as Route}
+                  color="inherit"
+                >
+                  Fulfillment
+                </Button>
+                <Button variant="outlined" onClick={() => setTeamOpen(true)}>
+                  Manage team
+                </Button>
+                <Button component={Link} href={ORDERS_HREF} color="inherit">
+                  Back to orders
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -237,18 +299,35 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
               <EmployeeChips employees={team} emptyLabel="No employees assigned yet" />
             </Box>
           </Grid>
-          {order.notes ? (
-            <Grid size={{ xs: 12 }}>
-              <Typography variant="caption" color="text.secondary">
-                Notes
-              </Typography>
-              <Typography variant="body2">{order.notes}</Typography>
-            </Grid>
-          ) : null}
+          <Grid size={{ xs: 12 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", sm: "center" } }}
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="caption" color="text.secondary">
+                  Tags
+                </Typography>
+                <Box sx={{ mt: 0.5 }}>
+                  {orderTags && orderTags.length > 0 ? (
+                    <TagChips tags={orderTags} />
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      No tags attached.
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+              <Button size="small" variant="outlined" onClick={() => setTagsOpen(true)}>
+                Edit tags
+              </Button>
+            </Stack>
+          </Grid>
         </Grid>
       </SectionCard>
 
-      <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ flexWrap: "wrap" }}>
         {order.status === "Draft" ? (
           <>
             <Button
@@ -280,10 +359,17 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         ) : null}
       </Stack>
 
-      <Grid container spacing={3}>
+      <Grid container spacing={{ xs: 2, sm: 3 }}>
         <Grid size={{ xs: 12, lg: 8 }}>
           <Stack spacing={2}>
-            <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{
+                justifyContent: "space-between",
+                alignItems: { xs: "stretch", sm: "center" },
+              }}
+            >
               <Typography variant="h6" component="h2">
                 Lines
               </Typography>
@@ -304,7 +390,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
           </Stack>
         </Grid>
         <Grid size={{ xs: 12, lg: 4 }}>
-          <Stack spacing={3}>
+          <Stack spacing={{ xs: 2, sm: 3 }}>
             <OrderTotalsPanel
               order={order}
               lines={lines}
@@ -366,6 +452,8 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         </Stack>
       </SectionCard>
 
+      <OrderNotesPanel orderId={order.id} />
+
       <LineDialog
         open={lineDialog !== null}
         order={order}
@@ -376,6 +464,11 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         open={settingsOpen}
         order={order}
         onClose={() => setSettingsOpen(false)}
+      />
+      <OrderTagsDialog
+        open={tagsOpen}
+        orderId={order.id}
+        onClose={() => setTagsOpen(false)}
       />
       <ApplyDiscountDialog
         open={applyDiscountOpen}
@@ -399,7 +492,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
       <ConfirmDialog
         open={cancelOpen}
         title="Cancel order"
-        description="Cancelling is final. Lines that are not delivered become cancelled. If stock has already been consumed it is not restored automatically; use a manual adjustment."
+        description="Cancelling is final. Lines that are not claimed become cancelled. If stock has already been consumed it is not restored automatically; use a manual adjustment."
         confirmLabel="Cancel order"
         onConfirm={handleCancel}
         onClose={() => setCancelOpen(false)}

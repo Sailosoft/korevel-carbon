@@ -18,8 +18,12 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
         justifyContent: "space-between",
       }}
     >
-      <Stack spacing={0.5}>
-        <Typography variant="h4" component="h1">
+      <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+        <Typography
+          variant="h4"
+          component="h1"
+          sx={{ fontSize: { xs: "1.75rem", sm: "2.125rem" }, lineHeight: 1.2 }}
+        >
           {title}
         </Typography>
         {subtitle ? (
@@ -29,7 +33,15 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
         ) : null}
       </Stack>
       {actions ? (
-        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            flexWrap: "wrap",
+            width: { xs: "100%", sm: "auto" },
+            justifyContent: { xs: "flex-start", sm: "flex-end" },
+          }}
+        >
           {actions}
         </Stack>
       ) : null}

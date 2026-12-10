@@ -54,10 +54,14 @@ export function OrderDiscountsPanel({
             return (
               <Stack
                 key={applied.id}
-                direction="row"
-                sx={{ justifyContent: "space-between", alignItems: "flex-start" }}
+                direction={{ xs: "column", sm: "row" }}
+                spacing={{ xs: 0.5, sm: 1 }}
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: { xs: "flex-start", sm: "flex-start" },
+                }}
               >
-                <Stack spacing={0.25}>
+                <Stack spacing={0.25} sx={{ minWidth: 0 }}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {discount?.code ?? "Archived discount"} · {discount?.name ?? ""}
                   </Typography>
@@ -66,7 +70,11 @@ export function OrderDiscountsPanel({
                     {line ? ` · ${line.description}` : ""}
                   </Typography>
                 </Stack>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: "center", flexShrink: 0 }}
+                >
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     −{formatMoney(applied.amount)}
                   </Typography>

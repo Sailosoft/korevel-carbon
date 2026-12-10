@@ -3,6 +3,7 @@ import type { AppliedDiscount, Order, OrderLine } from "../../../db/types";
 import { ID_PREFIX, newId } from "../../../lib/ids";
 import { CURRENCY } from "../../../lib/money";
 import { assertCurrency } from "../../../lib/validation";
+import { postItemSaleWithin } from "../../inventory/services/stockService";
 import type { OrderHeaderInput } from "../types";
 import { generateOrderNumber } from "./orderNumber";
 import { recordOrderEvent } from "./orderEventService";
@@ -58,7 +59,6 @@ export async function createDraft(customerId: string): Promise<Order> {
         shippingFee: 0,
         total: 0,
         allowNegativeStock: false,
-        notes: null,
         confirmedAt: null,
         fulfilledAt: null,
         cancelledAt: null,
@@ -118,9 +118,6 @@ export async function updateOrderHeader(
       }
       if (input.allowNegativeStock !== undefined) {
         order.allowNegativeStock = input.allowNegativeStock;
-      }
-      if (input.notes !== undefined) {
-        order.notes = input.notes.trim() === "" ? null : input.notes.trim();
       }
       order.updatedAt = new Date().toISOString();
       await laundryDb.orders.put(order);
@@ -202,27 +199,63 @@ export async function placeOrder(orderId: string): Promise<Order> {
 }
 
 export async function confirmOrder(orderId: string): Promise<Order> {
-  const confirmed = await laundryDb.transaction("rw", laundryDb.orders, async () => {
-    const order = await laundryDb.orders.get(orderId);
-    if (!order || order.deletedAt !== null) {
-      throw new Error("This order no longer exists.");
-    }
-    if (order.status !== "Pending") {
-      throw new Error("Only pending orders can be confirmed.");
-    }
-    const now = new Date().toISOString();
-    const confirmed: Order = {
-      ...order,
-      status: "Confirmed",
-      confirmedAt: now,
-      updatedAt: now,
-    };
-    await laundryDb.orders.put(confirmed);
-    return confirmed;
-  });
+  const result = await laundryDb.transaction(
+    "rw",
+    [laundryDb.orders, laundryDb.orderLines, laundryDb.items, laundryDb.stockMovements],
+    async () => {
+      const order = await laundryDb.orders.get(orderId);
+      if (!order || order.deletedAt !== null) {
+        throw new Error("This order no longer exists.");
+      }
+      if (order.status !== "Pending") {
+        throw new Error("Only pending orders can be confirmed.");
+      }
+
+      const now = new Date().toISOString();
+      const lines = (
+        await laundryDb.orderLines.where("orderId").equals(orderId).toArray()
+      ).filter((line) => line.deletedAt === null);
+
+      let addOnCount = 0;
+      for (const line of lines) {
+        if (
+          line.lineType === "Service" ||
+          line.status === "Cancelled" ||
+          line.status === "Claimed"
+        ) {
+          continue;
+        }
+        await laundryDb.orderLines.put({
+          ...line,
+          status: "Claimed",
+          updatedAt: now,
+        });
+        if (line.lineType === "Item") {
+          await postItemSaleWithin(line, order, now);
+        }
+        addOnCount += 1;
+      }
+
+      const confirmed: Order = {
+        ...order,
+        status: "Confirmed",
+        confirmedAt: now,
+        updatedAt: now,
+      };
+      await laundryDb.orders.put(confirmed);
+      return { order: confirmed, addOnCount };
+    },
+  );
 
   await recordOrderEvent(orderId, "OrderConfirmed", "Order confirmed.");
-  return confirmed;
+  if (result.addOnCount > 0) {
+    await recordOrderEvent(
+      orderId,
+      "LineStatusChanged",
+      `${result.addOnCount} add-on line(s) claimed.`,
+    );
+  }
+  return result.order;
 }
 
 export async function fulfillOrder(orderId: string): Promise<Order> {
@@ -241,12 +274,11 @@ export async function fulfillOrder(orderId: string): Promise<Order> {
     if (lines.length === 0) {
       throw new Error("This order has no lines.");
     }
-    const activeLines = lines.filter((line) => line.status !== "Cancelled");
-    if (activeLines.length === 0) {
-      throw new Error("Every line is cancelled; there is nothing to fulfil.");
-    }
-    if (activeLines.some((line) => line.status !== "Delivered")) {
-      throw new Error("All remaining lines must be delivered before the order is fulfilled.");
+    const serviceLines = lines.filter(
+      (line) => line.lineType === "Service" && line.status !== "Cancelled",
+    );
+    if (serviceLines.some((line) => line.status !== "Claimed")) {
+      throw new Error("All service lines must be claimed before the order is fulfilled.");
     }
 
     const now = new Date().toISOString();
@@ -292,7 +324,7 @@ export async function cancelOrder(
       ).filter((line) => line.deletedAt === null);
 
       const updatedLines: OrderLine[] = lines.map((line) =>
-        line.status === "Delivered" || line.status === "Cancelled"
+        line.status === "Claimed" || line.status === "Cancelled"
           ? line
           : { ...line, status: "Cancelled", updatedAt: now },
       );

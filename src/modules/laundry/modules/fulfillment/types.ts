@@ -1,17 +1,35 @@
-import type { Employee, Order, OrderLine, OrderLineStatus } from "../../db/types";
+import type { Employee, Order, OrderLine, OrderLineStatus, Tag } from "../../db/types";
+import { createDateRange, type DateRangeValue } from "../../lib/dateRange";
 
 export type FulfillmentRow = {
   order: Order;
   line: OrderLine;
   customerName: string;
   employees: Employee[];
+  tags: Tag[];
 };
 
 export type FulfillmentFilters = {
   search: string;
-  employeeId: string | null;
-  status: OrderLineStatus | null;
+  statuses: OrderLineStatus[];
+  customerId: string | null;
+  employeeIds: string[];
+  tagIds: string[];
+  date: DateRangeValue;
+  unassignedOnly: boolean;
 };
+
+export function createDefaultFulfillmentFilters(): FulfillmentFilters {
+  return {
+    search: "",
+    statuses: [],
+    customerId: null,
+    employeeIds: [],
+    tagIds: [],
+    date: createDateRange(),
+    unassignedOnly: false,
+  };
+}
 
 export const FULFILLMENT_STATUSES: readonly OrderLineStatus[] = [
   "Received",

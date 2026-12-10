@@ -12,6 +12,8 @@ import Stack from "@mui/material/Stack";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { formatQuantity } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
@@ -35,12 +37,14 @@ const QUICK_LINKS: { label: string; href: Route }[] = [
 ];
 
 export function DashboardPage() {
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const data = useDashboardData();
   const [period, setPeriod] = useState<TrendPeriod>("today");
   const trend = useDashboardTrend(period);
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Dashboard"
         subtitle="Live rollup of orders, collections, and stock computed from the offline database."
@@ -51,7 +55,7 @@ export function DashboardPage() {
         }
       />
 
-      <Grid container spacing={3}>
+      <Grid container spacing={{ xs: 2, sm: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <StatCard
             label="Orders today"
@@ -87,7 +91,7 @@ export function DashboardPage() {
       </Grid>
 
       <SectionCard sx={{ p: 2 }}>
-        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+        <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
           {ORDER_STATUSES.map((status) => (
             <Typography key={status} variant="body2" color="text.secondary">
               {ORDER_STATUS_LABEL[status]}: <strong>{data?.statusCounts[status] ?? "—"}</strong>
@@ -118,6 +122,13 @@ export function DashboardPage() {
               onChange={(_event, value: TrendPeriod | null) => {
                 if (value !== null) setPeriod(value);
               }}
+              sx={{
+                width: { xs: "100%", sm: "auto" },
+                "& .MuiToggleButton-root": {
+                  flex: { xs: 1, sm: "none" },
+                  px: { xs: 1.25, sm: 2 },
+                },
+              }}
             >
               <ToggleButton value="today">Today</ToggleButton>
               <ToggleButton value="week">This week</ToggleButton>
@@ -132,22 +143,33 @@ export function DashboardPage() {
           ) : (
             <Box sx={{ width: "100%", minWidth: 0 }}>
               <BarChart
-                height={320}
+                height={isPhone ? 240 : 320}
                 series={[
                   { data: trend.orders, label: "Orders", color: "#0f766e" },
                   { data: trend.payments, label: "Payments", color: "#d97706" },
                 ]}
-                xAxis={[{ scaleType: "band", data: trend.labels, tickLabelStyle: { fontSize: 11 } }]}
-                yAxis={[{ label: "Count", min: 0 }]}
+                xAxis={[
+                  {
+                    scaleType: "band",
+                    data: trend.labels,
+                    tickLabelStyle: { fontSize: isPhone ? 10 : 11 },
+                  },
+                ]}
+                yAxis={[{ label: isPhone ? undefined : "Count", min: 0 }]}
                 grid={{ horizontal: true }}
-                margin={{ left: 48, right: 16, top: 24, bottom: 48 }}
+                margin={{
+                  left: isPhone ? 32 : 48,
+                  right: isPhone ? 8 : 16,
+                  top: isPhone ? 16 : 24,
+                  bottom: isPhone ? 40 : 48,
+                }}
               />
             </Box>
           )}
         </Stack>
       </SectionCard>
 
-      <Grid container spacing={3}>
+      <Grid container spacing={{ xs: 2, sm: 3 }}>
         <Grid size={{ xs: 12, lg: 7 }}>
           <SectionCard sx={{ p: 2.5, height: "100%" }}>
             <Stack spacing={2}>
@@ -194,7 +216,16 @@ export function DashboardPage() {
                           {row.customerName}
                         </Typography>
                       </Stack>
-                      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+                      <Stack
+                        direction="row"
+                        spacing={1.5}
+                        sx={{
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          rowGap: 0.5,
+                          justifyContent: { xs: "flex-start", sm: "flex-end" },
+                        }}
+                      >
                         <OrderStatusChip status={row.order.status} />
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>
                           {formatMoney(row.order.total)}

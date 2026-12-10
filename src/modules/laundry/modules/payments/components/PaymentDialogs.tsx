@@ -98,6 +98,7 @@ export function PaymentDialog({ open, order, outstanding, onClose }: PaymentDial
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
         helperText={`Maximum ${formatMoney(outstanding)}`}
+        slotProps={{ htmlInput: { inputMode: "decimal" } }}
       />
       <TextField
         label="Reference"
@@ -185,6 +186,7 @@ export function RefundDialog({ open, payment, refundedSoFar, onClose }: RefundDi
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
         helperText={`Maximum ${formatMoney(Math.max(0, remaining))}`}
+        slotProps={{ htmlInput: { inputMode: "decimal" } }}
       />
       <TextField
         label="Reason"

@@ -56,7 +56,7 @@ export function CustomersPage() {
   };
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Customers"
         subtitle="Register customers and their contact numbers. Archived customers stay attached to order history."

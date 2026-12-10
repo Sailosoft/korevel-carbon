@@ -102,6 +102,7 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
           autoFocus
           value={quantity}
           onChange={(event) => setQuantity(event.target.value)}
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
           helperText={
             mode === "restock"
               ? "Positive quantity in the item's unit."

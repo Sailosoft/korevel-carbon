@@ -69,6 +69,7 @@ export function NewOrderDialog({ open, onClose }: NewOrderDialogProps) {
         <Alert severity="info">Add a customer before creating an order.</Alert>
       ) : null}
       <Autocomplete
+        fullWidth
         options={customers ?? []}
         value={selected}
         onChange={(_event, value) => setSelected(value)}

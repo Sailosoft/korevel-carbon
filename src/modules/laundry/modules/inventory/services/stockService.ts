@@ -1,6 +1,7 @@
 import { laundryDb } from "../../../db/database";
 import type {
   Item,
+  Order,
   OrderLine,
   ServiceConsumable,
   StockMovement,
@@ -50,7 +51,7 @@ export function computeReservedMap(source: ReservedSource): Map<string, number> 
     if (line.deletedAt !== null) continue;
     if (line.lineType !== "Service" || !line.serviceId) continue;
     if (line.consumptionPostedAt !== null) continue;
-    if (line.status === "Cancelled" || line.status === "Delivered") continue;
+    if (line.status === "Cancelled" || line.status === "Claimed") continue;
 
     const snapshot = recipeByLine.get(line.id);
     const usesSnapshot = line.consumablesSnapshotAt != null || (snapshot?.length ?? 0) > 0;
@@ -217,7 +218,7 @@ export async function completeServiceLine(lineId: string): Promise<void> {
       const now = new Date().toISOString();
       const existing = await findExistingMovement(line.id, "ServiceConsumption");
       if (line.consumptionPostedAt !== null || existing) {
-        if (line.status !== "Ready" && line.status !== "Delivered") {
+        if (line.status !== "Ready" && line.status !== "Claimed") {
           await laundryDb.orderLines.put({ ...line, status: "Ready", updatedAt: now });
         }
         return;
@@ -313,68 +314,43 @@ export async function completeServiceLine(lineId: string): Promise<void> {
   );
 }
 
-export async function completeItemLine(lineId: string): Promise<void> {
-  await laundryDb.transaction(
-    "rw",
-    laundryDb.orders,
-    laundryDb.orderLines,
-    laundryDb.items,
-    laundryDb.stockMovements,
-    async () => {
-      const line: OrderLine | undefined = await laundryDb.orderLines.get(lineId);
-      if (!line || line.deletedAt !== null) {
-        throw new Error("This line no longer exists.");
-      }
-      if (line.lineType !== "Item" || !line.itemId) {
-        throw new Error("Only item lines post sales stock.");
-      }
-      const order = await laundryDb.orders.get(line.orderId);
-      if (!order || order.deletedAt !== null) {
-        throw new Error("This order no longer exists.");
-      }
-      if (order.status !== "Confirmed") {
-        throw new Error("Line progress is only available on confirmed orders.");
-      }
+export async function postItemSaleWithin(
+  line: OrderLine,
+  order: Order,
+  now: string,
+): Promise<boolean> {
+  if (line.lineType !== "Item" || !line.itemId) return false;
 
-      const now = new Date().toISOString();
-      const existing = await findExistingMovement(line.id, "Sale");
-      if (existing) {
-        if (line.status !== "Delivered") {
-          await laundryDb.orderLines.put({ ...line, status: "Delivered", updatedAt: now });
-        }
-        return;
-      }
+  const existing = await findExistingMovement(line.id, "Sale");
+  if (existing) return false;
 
-      const item = await laundryDb.items.get(line.itemId);
-      if (!item) {
-        throw new Error("This item no longer exists.");
-      }
+  const item = await laundryDb.items.get(line.itemId);
+  if (!item || item.deletedAt !== null) {
+    throw new Error("This item no longer exists.");
+  }
 
-      const overrideUsed = order.allowNegativeStock && item.stockQuantity < line.count;
-      if (!order.allowNegativeStock && item.stockQuantity < line.count) {
-        throw new Error(
-          `${item.name} is short: need ${line.count} ${item.unit}, on hand ${item.stockQuantity} ${item.unit}.`,
-        );
-      }
+  const overrideUsed = order.allowNegativeStock && item.stockQuantity < line.count;
+  if (!order.allowNegativeStock && item.stockQuantity < line.count) {
+    throw new Error(
+      `${item.name} is short: need ${line.count} ${item.unit}, on hand ${item.stockQuantity} ${item.unit}.`,
+    );
+  }
 
-      await laundryDb.items.put({
-        ...item,
-        stockQuantity: item.stockQuantity - line.count,
-        updatedAt: now,
-      });
-      await laundryDb.stockMovements.add({
-        id: newId(ID_PREFIX.stockMovement),
-        itemId: item.id,
-        orderId: order.id,
-        sourceLineId: line.id,
-        type: "Sale",
-        quantity: -line.count,
-        allowNegativeOverride: overrideUsed,
-        note: null,
-        createdAt: now,
-      });
-      await laundryDb.orderLines.put({ ...line, status: "Delivered", updatedAt: now });
-      await laundryDb.orders.put({ ...order, updatedAt: now });
-    },
-  );
+  await laundryDb.items.put({
+    ...item,
+    stockQuantity: item.stockQuantity - line.count,
+    updatedAt: now,
+  });
+  await laundryDb.stockMovements.add({
+    id: newId(ID_PREFIX.stockMovement),
+    itemId: item.id,
+    orderId: order.id,
+    sourceLineId: line.id,
+    type: "Sale",
+    quantity: -line.count,
+    allowNegativeOverride: overrideUsed,
+    note: null,
+    createdAt: now,
+  });
+  return true;
 }

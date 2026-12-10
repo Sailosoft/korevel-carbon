@@ -72,7 +72,7 @@ export function EmployeesPage() {
   };
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Employees"
         subtitle="Manage the people who work on laundry orders, then assign them from fulfillment or the order page."

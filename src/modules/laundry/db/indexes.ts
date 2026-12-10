@@ -18,6 +18,9 @@ export const STORE = {
   payments: "payments",
   refunds: "refunds",
   stockMovements: "stockMovements",
+  tags: "tags",
+  orderTags: "orderTags",
+  orderNotes: "orderNotes",
 } as const;
 
 export type StoreName = (typeof STORE)[keyof typeof STORE];

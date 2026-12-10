@@ -21,7 +21,6 @@ export function OrderSettingsDialog({ open, order, onClose }: OrderSettingsDialo
   const notify = useUiStore((state) => state.notify);
   const [shippingFee, setShippingFee] = useState(() => formatMoneyInput(order.shippingFee));
   const [allowNegativeStock, setAllowNegativeStock] = useState(order.allowNegativeStock);
-  const [notes, setNotes] = useState(order.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -31,7 +30,6 @@ export function OrderSettingsDialog({ open, order, onClose }: OrderSettingsDialo
     if (open) {
       setShippingFee(formatMoneyInput(order.shippingFee));
       setAllowNegativeStock(order.allowNegativeStock);
-      setNotes(order.notes ?? "");
       setError(null);
     }
   }
@@ -44,7 +42,6 @@ export function OrderSettingsDialog({ open, order, onClose }: OrderSettingsDialo
       await updateOrderHeader(order.id, {
         shippingFeeMinor: parseMoneyToMinor(shippingFee, "Shipping fee"),
         allowNegativeStock,
-        notes,
       });
       notify("Draft settings updated.", "success");
       onClose();
@@ -73,6 +70,7 @@ export function OrderSettingsDialog({ open, order, onClose }: OrderSettingsDialo
           fullWidth
           value={shippingFee}
           onChange={(event) => setShippingFee(event.target.value)}
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
         />
         <FormControlLabel
           control={
@@ -82,15 +80,6 @@ export function OrderSettingsDialog({ open, order, onClose }: OrderSettingsDialo
             />
           }
           label="Allow negative stock"
-        />
-        <TextField
-          label="Notes"
-          size="small"
-          fullWidth
-          multiline
-          minRows={2}
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
         />
       </Stack>
     </FormDialog>

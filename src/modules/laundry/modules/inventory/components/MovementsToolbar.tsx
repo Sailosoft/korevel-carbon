@@ -4,10 +4,10 @@ import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import type { StockMovementType } from "../../../db/types";
 import { SectionCard } from "../../../shared/components/SectionCard";
+import { ToolbarStack } from "../../../shared/components/ToolbarStack";
 import type { SelectOption } from "../../catalog/types";
 import { STOCK_MOVEMENT_LABEL, STOCK_MOVEMENT_TYPES, type MovementFilters } from "../types";
 
@@ -20,20 +20,16 @@ type MovementsToolbarProps = {
 export function MovementsToolbar({ filters, itemOptions, onFiltersChange }: MovementsToolbarProps) {
   return (
     <SectionCard sx={{ p: 2 }}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: "stretch", md: "center" } }}
-      >
+      <ToolbarStack>
         <TextField
           size="small"
           label="Search movements"
           placeholder="Note or item name"
           value={filters.search}
           onChange={(event) => onFiltersChange({ ...filters, search: event.target.value })}
-          sx={{ minWidth: { xs: "100%", md: 240 }, flex: 1 }}
+          sx={{ flex: 1, minWidth: { xs: 0, md: 220 } }}
         />
-        <FormControl size="small" sx={{ minWidth: 200 }}>
+        <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 180 } }}>
           <InputLabel id="movement-item-filter-label">Item</InputLabel>
           <Select
             labelId="movement-item-filter-label"
@@ -54,7 +50,7 @@ export function MovementsToolbar({ filters, itemOptions, onFiltersChange }: Move
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 190 }}>
+        <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 170 } }}>
           <InputLabel id="movement-type-filter-label">Type</InputLabel>
           <Select
             labelId="movement-type-filter-label"
@@ -78,7 +74,7 @@ export function MovementsToolbar({ filters, itemOptions, onFiltersChange }: Move
             ))}
           </Select>
         </FormControl>
-      </Stack>
+      </ToolbarStack>
     </SectionCard>
   );
 }

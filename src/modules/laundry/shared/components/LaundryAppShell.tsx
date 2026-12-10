@@ -2,14 +2,20 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import MenuIcon from "@mui/icons-material/Menu";
+import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import Drawer from "@mui/material/Drawer";
-import Fab from "@mui/material/Fab";
+import IconButton from "@mui/material/IconButton";
+import Toolbar from "@mui/material/Toolbar";
+import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import { LAUNDRY_SIDEBAR_SX } from "../../theme";
 import { useUiStore } from "../../stores/uiStore";
-import { LaundrySidebarContent } from "./LaundrySidebarContent";
+import {
+  LAUNDRY_BRAND_TILE_SX,
+  LaundrySidebarContent,
+} from "./LaundrySidebarContent";
 import { LaundrySnackbar } from "./LaundrySnackbar";
 
 const SIDEBAR_WIDTH = 260;
@@ -25,7 +31,7 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100vh" }}>
+    <Box sx={{ display: "flex", minHeight: "100dvh" }}>
       <Drawer
         variant="permanent"
         anchor="left"
@@ -41,10 +47,12 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
               ...LAUNDRY_SIDEBAR_SX,
               position: "sticky",
               top: 0,
-              height: "100vh",
+              height: "100dvh",
               width: "100%",
               boxSizing: "border-box",
               overflowX: "hidden",
+              pt: "env(safe-area-inset-top)",
+              pb: "env(safe-area-inset-bottom)",
             },
           },
         }}
@@ -63,8 +71,10 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
           paper: {
             sx: {
               ...LAUNDRY_SIDEBAR_SX,
-              width: SIDEBAR_WIDTH,
+              width: { xs: "min(86vw, 300px)", sm: SIDEBAR_WIDTH },
               boxSizing: "border-box",
+              pt: "env(safe-area-inset-top)",
+              pb: "env(safe-area-inset-bottom)",
             },
           },
         }}
@@ -76,41 +86,67 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
         />
       </Drawer>
 
-      <Fab
-        color="secondary"
-        aria-label="Open navigation"
-        onClick={() => setMobileOpen(true)}
-        sx={{
-          position: "fixed",
-          bottom: 24,
-          left: 24,
-          zIndex: theme.zIndex.speedDial,
-          display: { xs: "flex", md: "none" },
-          bgcolor: "rgba(255, 255, 255, 0.88)",
-          color: "primary.main",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          border: "1px solid rgba(15, 118, 110, 0.18)",
-          boxShadow: "0 16px 32px -18px rgba(13, 74, 69, 0.6)",
-          "&:hover": { bgcolor: "rgba(255, 255, 255, 0.98)" },
-        }}
-      >
-        <MenuIcon />
-      </Fab>
-
       <Box
         component="main"
         sx={{
           flexGrow: 1,
           minWidth: 0,
-          minHeight: "100vh",
+          minHeight: "100dvh",
+          display: "flex",
+          flexDirection: "column",
+          overflowX: "hidden",
           bgcolor: "background.default",
           backgroundImage:
             "radial-gradient(900px circle at 0% 0%, rgba(15, 118, 110, 0.12), transparent 45%), radial-gradient(700px circle at 100% 0%, rgba(217, 119, 6, 0.08), transparent 40%)",
-          backgroundAttachment: "fixed",
+          backgroundAttachment: { xs: "scroll", md: "fixed" },
         }}
       >
-        <Container maxWidth="xl" sx={{ py: 4 }}>
+        <AppBar
+          position="sticky"
+          elevation={0}
+          sx={{
+            display: { md: "none" },
+            color: "text.primary",
+            bgcolor: "rgba(255, 255, 255, 0.82)",
+            backgroundImage:
+              "linear-gradient(120deg, rgba(255, 255, 255, 0.94), rgba(238, 247, 245, 0.78))",
+            backdropFilter: "blur(14px)",
+            WebkitBackdropFilter: "blur(14px)",
+            borderBottom: "1px solid rgba(15, 118, 110, 0.14)",
+            boxShadow: "none",
+            pt: "env(safe-area-inset-top)",
+          }}
+        >
+          <Toolbar sx={{ minHeight: 60, gap: 1.25, px: { xs: 1.5, sm: 2.5 } }}>
+            <IconButton
+              edge="start"
+              aria-label="Open navigation"
+              onClick={() => setMobileOpen(true)}
+            >
+              <MenuIcon />
+            </IconButton>
+            <Box aria-hidden sx={LAUNDRY_BRAND_TILE_SX}>
+              L
+            </Box>
+            <Typography
+              variant="subtitle1"
+              noWrap
+              sx={{ fontWeight: 800, letterSpacing: "-0.01em" }}
+            >
+              Laundry Ops
+            </Typography>
+          </Toolbar>
+        </AppBar>
+
+        <Container
+          maxWidth="xl"
+          sx={{
+            flex: 1,
+            px: { xs: 2, sm: 3 },
+            py: { xs: 2.5, sm: 3, md: 4 },
+            pb: "calc(24px + env(safe-area-inset-bottom))",
+          }}
+        >
           {children}
         </Container>
       </Box>

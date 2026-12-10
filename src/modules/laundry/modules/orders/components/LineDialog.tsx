@@ -369,6 +369,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
               required
               value={form.customPrice}
               onChange={(event) => setForm((prev) => ({ ...prev, customPrice: event.target.value }))}
+              slotProps={{ htmlInput: { inputMode: "decimal" } }}
             />
           </Grid>
         </Grid>
@@ -427,12 +428,14 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
                     value={row.quantity}
                     onChange={(event) => updateConsumable(index, { quantity: event.target.value })}
                     helperText={item ? ITEM_UNIT_LABEL[item.unit] : undefined}
+                    slotProps={{ htmlInput: { inputMode: "decimal" } }}
                     sx={{ width: { xs: "100%", sm: 160 } }}
                   />
                   <IconButton
                     aria-label="Remove consumed item"
                     color="error"
                     onClick={() => removeConsumable(index)}
+                    sx={{ alignSelf: { xs: "flex-end", sm: "auto" } }}
                   >
                     <DeleteOutlineIcon />
                   </IconButton>
@@ -452,6 +455,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
             required
             value={form.count}
             onChange={(event) => setForm((prev) => ({ ...prev, count: event.target.value }))}
+            slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6 }}>
@@ -462,6 +466,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
             value={form.taxRate}
             onChange={(event) => setForm((prev) => ({ ...prev, taxRate: event.target.value }))}
             helperText="0–100, snapshotted on the line."
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
       </Grid>

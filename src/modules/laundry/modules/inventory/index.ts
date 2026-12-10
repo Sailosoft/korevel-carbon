@@ -4,10 +4,10 @@ export { useReservedMap, useStockMovements, useStockRows } from "./hooks/useInve
 export {
   adjust,
   buildStockRows,
-  completeItemLine,
   completeServiceLine,
   computeReservedMap,
   loadReservedMap,
+  postItemSaleWithin,
   restock,
 } from "./services/stockService";
 export {

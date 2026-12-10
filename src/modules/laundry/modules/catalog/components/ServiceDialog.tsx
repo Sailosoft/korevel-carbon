@@ -208,6 +208,7 @@ export function ServiceDialog({
             required
             value={form.price}
             onChange={(event) => setForm((prev) => ({ ...prev, price: event.target.value }))}
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
@@ -219,6 +220,7 @@ export function ServiceDialog({
             onChange={(event) =>
               setForm((prev) => ({ ...prev, estimatedMinutes: event.target.value }))
             }
+            slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
@@ -296,12 +298,14 @@ export function ServiceDialog({
                   value={row.quantity}
                   onChange={(event) => updateConsumable(index, { quantity: event.target.value })}
                   helperText={item ? ITEM_UNIT_LABEL[item.unit] : undefined}
+                  slotProps={{ htmlInput: { inputMode: "decimal" } }}
                   sx={{ width: { xs: "100%", sm: 160 } }}
                 />
                 <IconButton
                   aria-label="Remove recipe item"
                   color="error"
                   onClick={() => removeConsumable(index)}
+                  sx={{ alignSelf: { xs: "flex-end", sm: "auto" } }}
                 >
                   <DeleteOutlineIcon />
                 </IconButton>

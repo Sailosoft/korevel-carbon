@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import {
   LaundryAppShell,
@@ -8,6 +8,14 @@ import {
 
 export const metadata: Metadata = {
   title: "Laundry Ops",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: "#eef7f5",
 };
 
 export default function LaundryLayout({ children }: { children: ReactNode }) {

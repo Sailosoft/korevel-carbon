@@ -4,12 +4,12 @@ import { ID_PREFIX, newId } from "../../../lib/ids";
 import { CURRENCY } from "../../../lib/money";
 import { computeLineTotals } from "../../../lib/totals";
 import { assertPercentage, assertPositiveCount } from "../../../lib/validation";
-import { completeItemLine, completeServiceLine } from "../../inventory/services/stockService";
+import { completeServiceLine } from "../../inventory/services/stockService";
 import type { LineInput, LineUpdateInput } from "../types";
 import { recordOrderEvent } from "./orderEventService";
 import { recalculateOrderWithin } from "./orderTotalsService";
 
-const LINE_ORDER: OrderLineStatus[] = ["Received", "InProgress", "Ready", "Delivered"];
+const LINE_ORDER: OrderLineStatus[] = ["Received", "InProgress", "Ready", "Claimed"];
 
 type NormalizedConsumable = {
   itemId: string;
@@ -32,12 +32,14 @@ function assertTransition(
   from: OrderLineStatus,
   to: OrderLineStatus,
 ): void {
+  if (lineType !== "Service") {
+    throw new Error("Only service lines can change fulfillment status.");
+  }
   if (from === to) return;
-  if (from === "Delivered" || from === "Cancelled") {
+  if (from === "Claimed" || from === "Cancelled") {
     throw new Error(`A ${from.toLowerCase()} line cannot change status.`);
   }
   if (to === "Cancelled") return;
-  if (lineType === "Item" && from === "Received" && to === "Delivered") return;
 
   const fromIndex = LINE_ORDER.indexOf(from);
   const toIndex = LINE_ORDER.indexOf(to);
@@ -365,22 +367,16 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
   if (!peek || peek.deletedAt !== null) {
     throw new Error("This line no longer exists.");
   }
+  if (peek.lineType !== "Service") {
+    throw new Error("Only service lines can change fulfillment status.");
+  }
 
-  if (peek.lineType === "Service" && target === "Ready") {
+  if (target === "Ready") {
     await completeServiceLine(lineId);
     await recordOrderEvent(
       peek.orderId,
       "LineStatusChanged",
       `${peek.description} moved to Ready.`,
-    );
-    return;
-  }
-  if (peek.lineType === "Item" && target === "Delivered") {
-    await completeItemLine(lineId);
-    await recordOrderEvent(
-      peek.orderId,
-      "LineStatusChanged",
-      `${peek.description} moved to Delivered.`,
     );
     return;
   }

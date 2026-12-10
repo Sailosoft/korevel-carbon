@@ -25,7 +25,7 @@ function allowedTargets(line: OrderLine | null): OrderLineStatus[] {
   const targets: OrderLineStatus[] = [];
   const next = nextLineStatus(line.lineType, line.status);
   if (next) targets.push(next);
-  if (line.status !== "Cancelled" && line.status !== "Delivered") targets.push("Cancelled");
+  if (line.status !== "Cancelled" && line.status !== "Claimed") targets.push("Cancelled");
   return targets;
 }
 

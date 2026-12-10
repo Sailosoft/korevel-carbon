@@ -2,10 +2,10 @@
 
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import { SectionCard } from "../../../shared/components/SectionCard";
+import { ToolbarStack } from "../../../shared/components/ToolbarStack";
 
 type CatalogToolbarProps = {
   search: string;
@@ -28,17 +28,13 @@ export function CatalogToolbar({
 }: CatalogToolbarProps) {
   return (
     <SectionCard sx={{ p: 2 }}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: "stretch", md: "center" } }}
-      >
+      <ToolbarStack>
         <TextField
           size="small"
           label={searchLabel}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          sx={{ minWidth: { xs: "100%", md: 280 }, flex: 1 }}
+          sx={{ flex: 1, minWidth: { xs: 0, md: 260 } }}
         />
         <FormControlLabel
           control={
@@ -49,10 +45,10 @@ export function CatalogToolbar({
           }
           label="Active only"
         />
-        <Button variant="contained" onClick={onAdd} sx={{ ml: { md: "auto" } }}>
+        <Button variant="contained" onClick={onAdd} sx={{ ml: { sm: "auto" } }}>
           {addLabel}
         </Button>
-      </Stack>
+      </ToolbarStack>
     </SectionCard>
   );
 }

@@ -39,7 +39,7 @@ export function LaundryBootstrap({ children }: { children: ReactNode }) {
 
   if (!ready) {
     return (
-      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+      <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: 2 }}>
         <Stack spacing={2} sx={{ alignItems: "center" }}>
           <CircularProgress />
           <Typography variant="body2" color="text.secondary">

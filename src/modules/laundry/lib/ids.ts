@@ -18,6 +18,9 @@ export const ID_PREFIX = {
   payment: "pay",
   refund: "ref",
   stockMovement: "stm",
+  tag: "tag",
+  orderTag: "otg",
+  orderNote: "onote",
 } as const;
 
 export function newId(prefix: string): string {

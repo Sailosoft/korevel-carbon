@@ -1,71 +1,64 @@
 "use client";
 
+import Badge from "@mui/material/Badge";
 import Button from "@mui/material/Button";
-import FormControl from "@mui/material/FormControl";
-import InputLabel from "@mui/material/InputLabel";
-import MenuItem from "@mui/material/MenuItem";
-import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import type { OrderStatus } from "../../../db/types";
+import FilterListIcon from "@mui/icons-material/FilterList";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { SectionCard } from "../../../shared/components/SectionCard";
-import { ORDER_STATUS_OPTIONS } from "../types";
+import { ToolbarStack } from "../../../shared/components/ToolbarStack";
+import type { OrderFilters } from "../types";
 
 type OrdersToolbarProps = {
-  search: string;
-  status: OrderStatus | null;
+  filters: OrderFilters;
+  activeFilterCount: number;
   onSearchChange: (value: string) => void;
-  onStatusChange: (status: OrderStatus | null) => void;
+  onOpenFilters: () => void;
+  onManageTags: () => void;
   onNewOrder: () => void;
 };
 
 export function OrdersToolbar({
-  search,
-  status,
+  filters,
+  activeFilterCount,
   onSearchChange,
-  onStatusChange,
+  onOpenFilters,
+  onManageTags,
   onNewOrder,
 }: OrdersToolbarProps) {
   return (
     <SectionCard sx={{ p: 2 }}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: "stretch", md: "center" } }}
-      >
+      <ToolbarStack>
         <TextField
           size="small"
           label="Search orders"
           placeholder="Order number or customer"
-          value={search}
+          value={filters.search}
           onChange={(event) => onSearchChange(event.target.value)}
-          sx={{ minWidth: { xs: "100%", md: 280 }, flex: 1 }}
+          sx={{ flex: 1, minWidth: { xs: 0, md: 240 } }}
         />
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel id="order-status-filter-label">Status</InputLabel>
-          <Select
-            labelId="order-status-filter-label"
-            label="Status"
-            value={status ?? ""}
-            onChange={(event) => {
-              const next = String(event.target.value);
-              onStatusChange(next === "" ? null : (next as OrderStatus));
-            }}
-          >
-            <MenuItem value="">
-              <em>All statuses</em>
-            </MenuItem>
-            {ORDER_STATUS_OPTIONS.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <Button variant="contained" onClick={onNewOrder} sx={{ ml: { md: "auto" } }}>
+        <Button
+          variant="outlined"
+          onClick={onOpenFilters}
+          startIcon={
+            <Badge
+              color="primary"
+              badgeContent={activeFilterCount}
+              invisible={activeFilterCount === 0}
+            >
+              <FilterListIcon />
+            </Badge>
+          }
+        >
+          Filters
+        </Button>
+        <Button variant="text" onClick={onManageTags} startIcon={<LocalOfferOutlinedIcon />}>
+          Manage tags
+        </Button>
+        <Button variant="contained" onClick={onNewOrder} sx={{ ml: { sm: "auto" } }}>
           New order
         </Button>
-      </Stack>
+      </ToolbarStack>
     </SectionCard>
   );
 }

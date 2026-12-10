@@ -87,15 +87,21 @@ export function InventoryPage() {
   const handleAdjust = (row: StockRow) => setAction({ mode: "adjust", item: row.item });
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Inventory"
         subtitle="Physical stock, the append-only movement ledger, and the recipes each service consumes."
       />
       <Tabs
         value={tab}
+        variant="fullWidth"
         onChange={(_event, value: InventoryTab) => setTab(value)}
-        sx={{ borderBottom: 1, borderColor: "divider" }}
+        sx={{
+          borderBottom: 1,
+          borderColor: "divider",
+          minHeight: 48,
+          "& .MuiTab-root": { minHeight: 48 },
+        }}
       >
         <Tab value="stock" label="Stock" />
         <Tab value="movements" label="Movements" />

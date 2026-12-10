@@ -114,6 +114,9 @@ export function EmployeeDialog({ open, employee, onClose }: EmployeeDialogProps)
             label="Phone"
             size="small"
             fullWidth
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             value={form.phone}
             onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
           />

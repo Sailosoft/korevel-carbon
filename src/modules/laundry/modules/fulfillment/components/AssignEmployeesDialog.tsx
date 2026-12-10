@@ -81,6 +81,7 @@ export function AssignEmployeesDialog({
       }
     >
       <Autocomplete
+        fullWidth
         multiple
         options={options}
         value={selected}

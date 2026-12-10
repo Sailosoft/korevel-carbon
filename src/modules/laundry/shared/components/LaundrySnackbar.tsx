@@ -14,12 +14,16 @@ export function LaundrySnackbar() {
       autoHideDuration={4000}
       onClose={dismiss}
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      sx={{
+        bottom: "calc(16px + env(safe-area-inset-bottom))",
+        "& .MuiSnackbarContent-root": { width: "100%" },
+      }}
     >
       <Alert
         severity={snackbar?.severity ?? "success"}
         variant="filled"
         onClose={dismiss}
-        sx={{ width: "100%" }}
+        sx={{ width: "100%", maxWidth: "calc(100vw - 32px)" }}
       >
         {snackbar?.message ?? ""}
       </Alert>

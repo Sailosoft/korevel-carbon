@@ -1,17 +1,25 @@
 "use client";
 
-import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Service } from "../../../db/types";
 import { formatMoney } from "../../../lib/money";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 
 type ServicesTableProps = {
   rows: Service[];
@@ -22,7 +30,7 @@ type ServicesTableProps = {
   onToggleActive: (service: Service) => void;
 };
 
-function ServicesEmptyOverlay() {
+function ServicesEmptyState() {
   return (
     <EmptyState
       title="No services found"
@@ -30,6 +38,11 @@ function ServicesEmptyOverlay() {
     />
   );
 }
+
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { sku: false, estimatedMinutes: false, recipe: false },
+  md: { estimatedMinutes: false, recipe: false },
+};
 
 export function ServicesTable({
   rows,
@@ -43,7 +56,7 @@ export function ServicesTable({
     {
       field: "sku",
       headerName: "SKU",
-      width: 140,
+      width: 110,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open service">
           {params.row.sku ?? "—"}
@@ -54,7 +67,7 @@ export function ServicesTable({
       field: "name",
       headerName: "Service",
       flex: 1,
-      minWidth: 220,
+      minWidth: 180,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open service">
           {params.row.name}
@@ -64,7 +77,7 @@ export function ServicesTable({
     {
       field: "value",
       headerName: "Price",
-      width: 130,
+      width: 105,
       align: "right",
       headerAlign: "right",
       valueFormatter: (value) => formatMoney(Number(value)),
@@ -72,7 +85,7 @@ export function ServicesTable({
     {
       field: "estimatedMinutes",
       headerName: "Duration",
-      width: 120,
+      width: 100,
       align: "right",
       headerAlign: "right",
       valueFormatter: (value) => (value === null || value === undefined ? "—" : `${value} min`),
@@ -80,7 +93,7 @@ export function ServicesTable({
     {
       field: "recipe",
       headerName: "Recipe",
-      width: 100,
+      width: 90,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => consumableCounts.get(row.id) ?? 0,
@@ -89,7 +102,7 @@ export function ServicesTable({
     {
       field: "isActive",
       headerName: "Active",
-      width: 100,
+      width: 90,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -98,6 +111,7 @@ export function ServicesTable({
             size="small"
             checked={params.row.isActive}
             onChange={() => onToggleActive(params.row)}
+            slotProps={{ input: { "aria-label": `Toggle ${params.row.name}` } }}
           />
         </GridCell>
       ),
@@ -128,24 +142,65 @@ export function ServicesTable({
     },
   ];
 
+  const mobileActions = (service: Service): MobileAction[] => [
+    {
+      key: "edit",
+      label: "Edit service",
+      icon: EditOutlinedIcon,
+      color: "primary.main",
+      onClick: () => onEdit(service),
+    },
+    {
+      key: "archive",
+      label: "Archive service",
+      icon: ArchiveOutlinedIcon,
+      color: "error.main",
+      onClick: () => onArchive(service),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 560, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: ServicesEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<ServicesEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 560px)"
+      renderMobileCard={(service) => (
+        <MobileRecordCard
+          primary={service.name}
+          secondary={service.sku ?? "No SKU"}
+          onOpen={() => onEdit(service)}
+          actions={mobileActions(service)}
+          trailing={
+            <Switch
+              size="small"
+              checked={service.isActive}
+              onChange={() => onToggleActive(service)}
+              slotProps={{ input: { "aria-label": `Toggle ${service.name}` } }}
+            />
+          }
+          meta={
+            <Stack spacing={0.5}>
+              <MobileField label="Price" value={formatMoney(service.value)} strong />
+              <MobileField
+                label="Duration"
+                value={
+                  service.estimatedMinutes === null ? "—" : `${service.estimatedMinutes} min`
+                }
+                tone="muted"
+              />
+              <MobileField
+                label="Recipe"
+                value={`${consumableCounts.get(service.id) ?? 0} item(s)`}
+                tone="muted"
+              />
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

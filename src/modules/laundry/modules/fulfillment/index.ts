@@ -1,3 +1,8 @@
 export { FulfillmentPage } from "./components/FulfillmentPage";
 export { useFulfillmentRows, useEmployeesByOrder } from "./hooks/useFulfillment";
-export type { FulfillmentFilters, FulfillmentRow } from "./types";
+export { filterFulfillmentRows } from "./services/fulfillmentFilters";
+export {
+  createDefaultFulfillmentFilters,
+  type FulfillmentFilters,
+  type FulfillmentRow,
+} from "./types";

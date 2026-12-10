@@ -17,6 +17,28 @@ export const LAUNDRY_PANEL_SX: SxProps<Theme> = {
   borderRadius: "16px",
 };
 
+/** Shared DataGrid overrides so every table behaves the same on touch screens. */
+export const LAUNDRY_DATA_GRID_SX: SxProps<Theme> = {
+  border: 0,
+  bgcolor: "transparent",
+  fontSize: { xs: 13, sm: 14 },
+  "& .MuiDataGrid-columnHeader": {
+    px: 1.5,
+  },
+  "& .MuiDataGrid-cell": {
+    px: 1.5,
+  },
+  "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": {
+    outline: "none",
+  },
+  "& .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within": {
+    outline: "none",
+  },
+  "& .MuiDataGrid-footerContainer": {
+    minHeight: 52,
+  },
+};
+
 /** Translucent surface for the sidebar drawer paper. */
 export const LAUNDRY_SIDEBAR_SX: CSSObject = {
   backgroundColor: "rgba(255, 255, 255, 0.76)",
@@ -51,7 +73,50 @@ export const laundryThemeOptions: ThemeOptions = {
   components: {
     MuiButton: {
       styleOverrides: {
-        root: { borderRadius: 10 },
+        root: ({ theme }) => ({
+          borderRadius: 10,
+          [theme.breakpoints.down("sm")]: {
+            minHeight: 44,
+          },
+        }),
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          [theme.breakpoints.down("sm")]: {
+            padding: 10,
+          },
+        }),
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: { minHeight: 44 },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          [theme.breakpoints.down("sm")]: {
+            minHeight: 44,
+          },
+        }),
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          fontWeight: 700,
+          [theme.breakpoints.down("sm")]: {
+            fontSize: "1.1rem",
+          },
+        }),
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: { gap: 8 },
       },
     },
     MuiAppBar: {
@@ -94,6 +159,9 @@ export const laundryThemeOptions: ThemeOptions = {
         },
         columnHeaderTitle: {
           fontWeight: 700,
+        },
+        columnHeader: {
+          minHeight: 48,
         },
         cell: {
           borderColor: "rgba(15, 118, 110, 0.08)",

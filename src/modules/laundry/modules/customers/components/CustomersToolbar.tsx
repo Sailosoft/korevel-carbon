@@ -1,9 +1,9 @@
 "use client";
 
 import Button from "@mui/material/Button";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import { SectionCard } from "../../../shared/components/SectionCard";
+import { ToolbarStack } from "../../../shared/components/ToolbarStack";
 
 type CustomersToolbarProps = {
   search: string;
@@ -14,23 +14,19 @@ type CustomersToolbarProps = {
 export function CustomersToolbar({ search, onSearchChange, onAdd }: CustomersToolbarProps) {
   return (
     <SectionCard sx={{ p: 2 }}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: "stretch", md: "center" } }}
-      >
+      <ToolbarStack>
         <TextField
           size="small"
           label="Search customers"
           placeholder="Name or contact number"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          sx={{ minWidth: { xs: "100%", md: 280 }, flex: 1 }}
+          sx={{ flex: 1, minWidth: { xs: 0, md: 260 } }}
         />
-        <Button variant="contained" onClick={onAdd} sx={{ ml: { md: "auto" } }}>
+        <Button variant="contained" onClick={onAdd} sx={{ ml: { sm: "auto" } }}>
           Add customer
         </Button>
-      </Stack>
+      </ToolbarStack>
     </SectionCard>
   );
 }

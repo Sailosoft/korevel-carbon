@@ -20,12 +20,12 @@ export function PaymentsPage() {
   }, [rows]);
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Payments"
         subtitle="Read-only finance ledger. Collect payments and issue refunds from an order's detail page."
       />
-      <Grid container spacing={3}>
+      <Grid container spacing={{ xs: 2, sm: 3 }}>
         <Grid size={{ xs: 12, sm: 4 }}>
           <StatCard label="Collected" value={formatMoney(totals.collected)} hint="All recorded payments" accent="#0f766e" />
         </Grid>

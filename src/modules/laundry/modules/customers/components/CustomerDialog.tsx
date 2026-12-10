@@ -266,28 +266,42 @@ export function CustomerDialog({
           </Alert>
         ) : (
           form.contacts.map((contact, index) => (
-            <Stack key={contact.id ?? `new-${index}`} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+            <Stack
+              key={contact.id ?? `new-${index}`}
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+            >
               <TextField
                 label={contact.isMain ? "Main contact" : "Contact number"}
                 size="small"
                 fullWidth
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 value={contact.contactNumber}
                 onChange={(event) => updateContact(index, event.target.value)}
               />
-              <IconButton
-                aria-label={contact.isMain ? "Main contact" : "Set as main contact"}
-                color={contact.isMain ? "primary" : "default"}
-                onClick={() => setMain(index)}
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ justifyContent: "flex-end", flexShrink: 0 }}
               >
-                {contact.isMain ? <StarIcon /> : <StarBorderIcon />}
-              </IconButton>
-              <IconButton
-                aria-label="Remove contact"
-                color="error"
-                onClick={() => removeContact(index)}
-              >
-                <DeleteOutlineIcon />
-              </IconButton>
+                <IconButton
+                  aria-label={contact.isMain ? "Main contact" : "Set as main contact"}
+                  color={contact.isMain ? "primary" : "default"}
+                  onClick={() => setMain(index)}
+                >
+                  {contact.isMain ? <StarIcon /> : <StarBorderIcon />}
+                </IconButton>
+                <IconButton
+                  aria-label="Remove contact"
+                  color="error"
+                  onClick={() => removeContact(index)}
+                >
+                  <DeleteOutlineIcon />
+                </IconButton>
+              </Stack>
             </Stack>
           ))
         )}
@@ -323,25 +337,31 @@ export function CustomerDialog({
               }}
             >
               <Stack spacing={1.5}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                  <Radio
-                    checked={address.isPrimary}
-                    onChange={() => setPrimaryAddress(index)}
-                    size="small"
-                  />
-                  <TextField
-                    label="Label"
-                    size="small"
-                    value={address.label}
-                    onChange={(event) => updateAddress(index, { label: event.target.value })}
-                    placeholder="Home, Office, Pickup"
-                    sx={{ width: { xs: "100%", sm: 220 } }}
-                  />
-                  <Box sx={{ flex: 1 }} />
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={1}
+                  sx={{ alignItems: { xs: "stretch", sm: "center" } }}
+                >
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flex: 1 }}>
+                    <Radio
+                      checked={address.isPrimary}
+                      onChange={() => setPrimaryAddress(index)}
+                      size="small"
+                    />
+                    <TextField
+                      label="Label"
+                      size="small"
+                      value={address.label}
+                      onChange={(event) => updateAddress(index, { label: event.target.value })}
+                      placeholder="Home, Office, Pickup"
+                      sx={{ flex: 1, maxWidth: { sm: 260 } }}
+                    />
+                  </Stack>
                   <IconButton
                     aria-label="Remove address"
                     color="error"
                     onClick={() => removeAddress(index)}
+                    sx={{ alignSelf: { xs: "flex-end", sm: "auto" } }}
                   >
                     <DeleteOutlineIcon />
                   </IconButton>

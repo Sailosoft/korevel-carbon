@@ -1,16 +1,24 @@
 "use client";
 
-import Box from "@mui/material/Box";
+import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Discount } from "../../../db/types";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import {
   discountUsageLabel,
   discountValidityLabel,
@@ -29,7 +37,7 @@ type DiscountsTableProps = {
   onToggleActive: (discount: Discount) => void;
 };
 
-function DiscountsEmptyOverlay() {
+function DiscountsEmptyState() {
   return (
     <EmptyState
       title="No discounts"
@@ -45,6 +53,11 @@ function discountValueLabel(discount: Discount): string {
   return "Fixed amount";
 }
 
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { name: false, validity: false, usage: false },
+  md: { validity: false, usage: false },
+};
+
 export function DiscountsTable({
   rows,
   targets,
@@ -57,7 +70,7 @@ export function DiscountsTable({
     {
       field: "code",
       headerName: "Code",
-      width: 150,
+      width: 120,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open discount" weight={700}>
           {params.row.code}
@@ -68,18 +81,18 @@ export function DiscountsTable({
       field: "name",
       headerName: "Name",
       flex: 1,
-      minWidth: 180,
+      minWidth: 140,
     },
     {
       field: "type",
       headerName: "Value",
-      width: 130,
+      width: 100,
       valueGetter: (_value, row) => discountValueLabel(row),
     },
     {
       field: "appliesTo",
       headerName: "Scope",
-      width: 190,
+      width: 140,
       valueGetter: (_value, row) => {
         const scope = DISCOUNT_SCOPE_LABEL[row.appliesTo];
         const target = targets.get(row.id);
@@ -95,19 +108,19 @@ export function DiscountsTable({
     {
       field: "validity",
       headerName: "Validity",
-      width: 200,
+      width: 180,
       valueGetter: (_value, row) => discountValidityLabel(row),
     },
     {
       field: "usage",
       headerName: "Usage",
-      width: 120,
+      width: 110,
       valueGetter: (_value, row) => discountUsageLabel(row),
     },
     {
       field: "isActive",
       headerName: "Active",
-      width: 100,
+      width: 80,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -116,6 +129,7 @@ export function DiscountsTable({
             size="small"
             checked={params.row.isActive}
             onChange={() => onToggleActive(params.row)}
+            slotProps={{ input: { "aria-label": `Toggle ${params.row.code}` } }}
           />
         </GridCell>
       ),
@@ -146,24 +160,55 @@ export function DiscountsTable({
     },
   ];
 
+  const mobileActions = (discount: Discount): MobileAction[] => [
+    {
+      key: "edit",
+      label: "Edit discount",
+      icon: EditOutlinedIcon,
+      color: "primary.main",
+      onClick: () => onEdit(discount),
+    },
+    {
+      key: "archive",
+      label: "Archive discount",
+      icon: ArchiveOutlinedIcon,
+      color: "error.main",
+      onClick: () => onArchive(discount),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 600, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: DiscountsEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<DiscountsEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 600px)"
+      renderMobileCard={(discount) => (
+        <MobileRecordCard
+          primary={`${discount.code} · ${discount.name}`}
+          secondary={discountValueLabel(discount)}
+          trailing={
+            <Switch
+              size="small"
+              checked={discount.isActive}
+              onChange={() => onToggleActive(discount)}
+              slotProps={{ input: { "aria-label": `Toggle ${discount.code}` } }}
+            />
+          }
+          onOpen={() => onEdit(discount)}
+          actions={mobileActions(discount)}
+          meta={
+            <Stack spacing={0.5}>
+              <MobileField label="Scope" value={DISCOUNT_SCOPE_LABEL[discount.appliesTo]} />
+              <MobileField label="Validity" value={discountValidityLabel(discount)} />
+              <MobileField label="Usage" value={discountUsageLabel(discount)} tone="muted" />
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

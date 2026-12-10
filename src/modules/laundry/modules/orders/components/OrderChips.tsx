@@ -15,7 +15,7 @@ const LINE_TONE: Record<OrderLineStatus, StatusTone> = {
   Received: "neutral",
   InProgress: "warning",
   Ready: "info",
-  Delivered: "success",
+  Claimed: "success",
   Cancelled: "error",
 };
 

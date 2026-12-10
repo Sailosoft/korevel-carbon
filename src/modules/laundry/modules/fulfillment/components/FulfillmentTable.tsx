@@ -1,22 +1,30 @@
 "use client";
 
-import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import TuneIcon from "@mui/icons-material/Tune";
 import type { Route } from "next";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import { formatDateTime } from "../../../lib/format";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import { EmployeeChips } from "../../employees/components/EmployeeChips";
 import { LineStatusChip } from "../../orders/components/OrderChips";
 import { LINE_TYPE_LABEL } from "../../orders/types";
+import { TagChips } from "../../tags/components/TagChips";
 import type { FulfillmentRow } from "../types";
 
 type FulfillmentTableProps = {
@@ -27,7 +35,7 @@ type FulfillmentTableProps = {
   onOpenOrder: (row: FulfillmentRow) => void;
 };
 
-function FulfillmentEmptyOverlay() {
+function FulfillmentEmptyState() {
   return (
     <EmptyState
       title="No tasks to fulfil"
@@ -35,6 +43,11 @@ function FulfillmentEmptyOverlay() {
     />
   );
 }
+
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { customerName: false, employees: false, tags: false, updatedAt: false },
+  md: { employees: false, updatedAt: false },
+};
 
 export function FulfillmentTable({
   rows,
@@ -47,7 +60,7 @@ export function FulfillmentTable({
     {
       field: "orderNumber",
       headerName: "Order",
-      width: 190,
+      width: 145,
       valueGetter: (_value, row) => row.order.orderNumber,
       renderCell: (params) => (
         <ClickableCell
@@ -62,14 +75,14 @@ export function FulfillmentTable({
     {
       field: "customerName",
       headerName: "Customer",
-      width: 180,
+      width: 145,
       valueGetter: (_value, row) => row.customerName,
     },
     {
       field: "line",
       headerName: "Task / line",
       flex: 1,
-      minWidth: 240,
+      minWidth: 170,
       valueGetter: (_value, row) => row.line.description,
       renderCell: (params) => (
         <Stack spacing={0} sx={{ justifyContent: "center", height: "100%", minWidth: 0 }}>
@@ -85,7 +98,7 @@ export function FulfillmentTable({
     {
       field: "status",
       headerName: "Status",
-      width: 140,
+      width: 105,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -97,7 +110,7 @@ export function FulfillmentTable({
     {
       field: "employees",
       headerName: "Assigned team",
-      width: 240,
+      width: 180,
       valueGetter: (_value, row) => row.employees.map((employee) => employee.name).join(", "),
       renderCell: (params) => (
         <GridCell>
@@ -106,9 +119,20 @@ export function FulfillmentTable({
       ),
     },
     {
+      field: "tags",
+      headerName: "Tags",
+      width: 160,
+      valueGetter: (_value, row) => row.tags.map((tag) => tag.name).join(", "),
+      renderCell: (params) => (
+        <GridCell>
+          <TagChips tags={params.row.tags} max={2} />
+        </GridCell>
+      ),
+    },
+    {
       field: "updatedAt",
       headerName: "Updated",
-      width: 170,
+      width: 140,
       valueGetter: (_value, row) => row.line.updatedAt,
       valueFormatter: (value) => formatDateTime(value ? String(value) : null),
     },
@@ -116,7 +140,7 @@ export function FulfillmentTable({
       field: "actions",
       headerName: "",
       type: "actions",
-      width: 130,
+      width: 120,
       align: "center",
       headerAlign: "center",
       getActions: (params) => [
@@ -145,25 +169,68 @@ export function FulfillmentTable({
     },
   ];
 
+  const mobileActions = (row: FulfillmentRow): MobileAction[] => [
+    {
+      key: "status",
+      label: "Set status",
+      icon: TuneIcon,
+      color: "primary.main",
+      onClick: () => onSetStatus(row),
+    },
+    {
+      key: "assign",
+      label: "Assign team",
+      icon: GroupAddOutlinedIcon,
+      color: "warning.main",
+      onClick: () => onAssign(row),
+    },
+    {
+      key: "open",
+      label: "Open order",
+      icon: OpenInNewIcon,
+      onClick: () => onOpenOrder(row),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 620, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          getRowId={(row) => `${row.order.id}-${row.line.id}`}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: FulfillmentEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => `${row.order.id}-${row.line.id}`}
+      loading={loading}
+      emptyState={<FulfillmentEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 620px)"
+      renderMobileCard={(row) => (
+        <MobileRecordCard
+          primary={row.order.orderNumber}
+          secondary={row.customerName}
+          status={<LineStatusChip status={row.line.status} />}
+          onOpen={() => onOpenOrder(row)}
+          actions={mobileActions(row)}
+          meta={
+            <Stack spacing={0.75}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {row.line.description}
+              </Typography>
+              <MobileField
+                label="Type"
+                value={`${LINE_TYPE_LABEL[row.line.lineType]} · qty ${row.line.count}`}
+                tone="muted"
+              />
+              <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
+                <EmployeeChips employees={row.employees} max={3} />
+              </Stack>
+              {row.tags.length > 0 ? <TagChips tags={row.tags} max={3} /> : null}
+              <MobileField
+                label="Updated"
+                value={formatDateTime(row.line.updatedAt)}
+                tone="muted"
+              />
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

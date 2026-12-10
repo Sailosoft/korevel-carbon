@@ -1,12 +1,11 @@
 "use client";
 
-import Box from "@mui/material/Box";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import type { GridColDef } from "@mui/x-data-grid";
 import type { Item } from "../../../db/types";
 import { formatCount, formatQuantity } from "../../../lib/format";
 import { formatMoney } from "../../../lib/money";
@@ -14,7 +13,15 @@ import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
 import { buildGridAction } from "../../../shared/components/gridActions";
-import { SectionCard } from "../../../shared/components/SectionCard";
+import {
+  MobileField,
+  MobileRecordCard,
+} from "../../../shared/components/MobileRecordCard";
+import type { MobileAction } from "../../../shared/components/MobileActionMenu";
+import {
+  ResponsiveDataTable,
+  type ResponsiveColumnVisibility,
+} from "../../../shared/components/ResponsiveDataTable";
 import { StatusChip } from "../../../shared/components/StatusChip";
 import { ITEM_UNIT_LABEL } from "../types";
 import { isLowStock } from "../services/catalogStats";
@@ -28,7 +35,7 @@ type ItemsTableProps = {
   onToggleActive: (item: Item) => void;
 };
 
-function ItemsEmptyOverlay() {
+function ItemsEmptyState() {
   return (
     <EmptyState
       title="No items found"
@@ -36,6 +43,11 @@ function ItemsEmptyOverlay() {
     />
   );
 }
+
+const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
+  sm: { sku: false, reorderLevel: false },
+  md: { reorderLevel: false },
+};
 
 export function ItemsTable({
   rows,
@@ -49,7 +61,7 @@ export function ItemsTable({
     {
       field: "sku",
       headerName: "SKU",
-      width: 140,
+      width: 90,
       renderCell: (params) => (
         <ClickableCell onClick={() => onEdit(params.row)} title="Open item">
           {params.row.sku ?? "—"}
@@ -60,7 +72,7 @@ export function ItemsTable({
       field: "name",
       headerName: "Item",
       flex: 1,
-      minWidth: 200,
+      minWidth: 140,
       renderCell: (params) => (
         <Stack spacing={0} sx={{ justifyContent: "center", height: "100%", minWidth: 0 }}>
           <ClickableCell onClick={() => onEdit(params.row)} title="Open item">
@@ -77,13 +89,13 @@ export function ItemsTable({
     {
       field: "unit",
       headerName: "Unit",
-      width: 80,
+      width: 60,
       valueFormatter: (value) => ITEM_UNIT_LABEL[value as Item["unit"]] ?? "—",
     },
     {
       field: "value",
       headerName: "Price",
-      width: 130,
+      width: 90,
       align: "right",
       headerAlign: "right",
       valueFormatter: (value) => formatMoney(Number(value)),
@@ -91,7 +103,7 @@ export function ItemsTable({
     {
       field: "stockQuantity",
       headerName: "On hand",
-      width: 160,
+      width: 120,
       renderCell: (params) => (
         <GridCell>
           <Typography variant="body2">
@@ -104,7 +116,7 @@ export function ItemsTable({
     {
       field: "reorderLevel",
       headerName: "Reorder at",
-      width: 120,
+      width: 90,
       align: "right",
       headerAlign: "right",
       valueGetter: (_value, row) => row.reorderLevel,
@@ -113,7 +125,7 @@ export function ItemsTable({
     {
       field: "isActive",
       headerName: "Active",
-      width: 100,
+      width: 80,
       align: "center",
       headerAlign: "center",
       renderCell: (params) => (
@@ -122,6 +134,7 @@ export function ItemsTable({
             size="small"
             checked={params.row.isActive}
             onChange={() => onToggleActive(params.row)}
+            slotProps={{ input: { "aria-label": `Toggle ${params.row.name}` } }}
           />
         </GridCell>
       ),
@@ -152,24 +165,85 @@ export function ItemsTable({
     },
   ];
 
+  const mobileActions = (item: Item): MobileAction[] => [
+    {
+      key: "edit",
+      label: "Edit item",
+      icon: EditOutlinedIcon,
+      color: "primary.main",
+      onClick: () => onEdit(item),
+    },
+    {
+      key: "archive",
+      label: "Archive item",
+      icon: ArchiveOutlinedIcon,
+      color: "error.main",
+      onClick: () => onArchive(item),
+    },
+  ];
+
   return (
-    <SectionCard sx={{ p: 0, overflow: "hidden" }}>
-      <Box sx={{ height: 560, width: "100%" }}>
-        <DataGrid
-          rows={rows}
-          columns={columns}
-          loading={loading}
-          pageSizeOptions={[10, 25, 50]}
-          initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
-          disableRowSelectionOnClick
-          slots={{ noRowsOverlay: ItemsEmptyOverlay }}
-          sx={{
-            border: 0,
-            bgcolor: "transparent",
-            "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
-          }}
+    <ResponsiveDataTable
+      rows={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      loading={loading}
+      emptyState={<ItemsEmptyState />}
+      columnVisibility={COLUMN_VISIBILITY}
+      height="clamp(360px, calc(100dvh - 320px), 560px)"
+      renderMobileCard={(item) => (
+        <MobileRecordCard
+          primary={item.name}
+          secondary={item.sku ?? "No SKU"}
+          status={
+            isLowStock(item) ? (
+              <StatusChip label="Low" tone="warning" variant="outlined" />
+            ) : (
+              <StatusChip label="OK" tone="success" variant="outlined" />
+            )
+          }
+          trailing={
+            <Switch
+              size="small"
+              checked={item.isActive}
+              onChange={() => onToggleActive(item)}
+              slotProps={{ input: { "aria-label": `Toggle ${item.name}` } }}
+            />
+          }
+          onOpen={() => onEdit(item)}
+          actions={mobileActions(item)}
+          meta={
+            <Stack spacing={0.5}>
+              <MobileField
+                label="Price"
+                value={`${formatMoney(item.value)} / ${ITEM_UNIT_LABEL[item.unit]}`}
+                strong
+              />
+              <MobileField
+                label="On hand"
+                value={formatQuantity(item.stockQuantity, ITEM_UNIT_LABEL[item.unit])}
+                tone={isLowStock(item) ? "warning" : undefined}
+              />
+              <MobileField
+                label="Reorder at"
+                value={
+                  item.reorderLevel === null
+                    ? "—"
+                    : formatQuantity(item.reorderLevel, ITEM_UNIT_LABEL[item.unit])
+                }
+                tone="muted"
+              />
+              {usageCounts.get(item.id) ? (
+                <MobileField
+                  label="Used in"
+                  value={`${usageCounts.get(item.id)} recipe(s)`}
+                  tone="muted"
+                />
+              ) : null}
+            </Stack>
+          }
         />
-      </Box>
-    </SectionCard>
+      )}
+    />
   );
 }

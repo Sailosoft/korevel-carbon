@@ -2,24 +2,45 @@ import type {
   AppliedDiscount,
   Customer,
   Discount,
+  Employee,
   Order,
   OrderLine,
   OrderLineStatus,
   OrderStatus,
   Payment,
   Refund,
+  Tag,
 } from "../../db/types";
+import { createDateRange, type DateRangeValue } from "../../lib/dateRange";
+
+export type OrderPaymentState = "any" | "outstanding" | "paid";
 
 export type OrderFilters = {
   search: string;
-  status: OrderStatus | null;
+  statuses: OrderStatus[];
+  customerId: string | null;
+  employeeIds: string[];
+  tagIds: string[];
+  date: DateRangeValue;
+  paymentState: OrderPaymentState;
 };
+
+export function createDefaultOrderFilters(): OrderFilters {
+  return {
+    search: "",
+    statuses: [],
+    customerId: null,
+    employeeIds: [],
+    tagIds: [],
+    date: createDateRange(),
+    paymentState: "any",
+  };
+}
 
 export type OrderHeaderInput = {
   customerId?: string;
   shippingFeeMinor?: number;
   allowNegativeStock?: boolean;
-  notes?: string;
 };
 
 export type LineInput = {
@@ -49,6 +70,8 @@ export type OrderListRow = {
   paidTotal: number;
   refundedTotal: number;
   outstanding: number;
+  employees: Employee[];
+  tags: Tag[];
 };
 
 export type OrderDetailBundle = {
@@ -90,12 +113,12 @@ export const LINE_STATUS_LABEL: Record<OrderLineStatus, string> = {
   Received: "Received",
   InProgress: "In progress",
   Ready: "Ready",
-  Delivered: "Delivered",
+  Claimed: "Claimed",
   Cancelled: "Cancelled",
 };
 
 export const LINE_STATUS_OPTIONS = (
-  ["Received", "InProgress", "Ready", "Delivered", "Cancelled"] as const
+  ["Received", "InProgress", "Ready", "Claimed", "Cancelled"] as const
 ).map((status) => ({ value: status, label: LINE_STATUS_LABEL[status] }));
 
 export const LINE_TYPE_LABEL: Record<LineInput["lineType"], string> = {
@@ -104,14 +127,18 @@ export const LINE_TYPE_LABEL: Record<LineInput["lineType"], string> = {
   Custom: "Custom",
 };
 
+export function isFulfillableLine(line: Pick<OrderLine, "lineType">): boolean {
+  return line.lineType === "Service";
+}
+
 export function nextLineStatus(
   lineType: OrderLine["lineType"],
   status: OrderLineStatus,
 ): OrderLineStatus | null {
-  if (status === "Cancelled" || status === "Delivered") return null;
-  if (lineType === "Item" && status === "Received") return "Delivered";
+  if (lineType !== "Service") return null;
+  if (status === "Cancelled" || status === "Claimed") return null;
   if (status === "Received") return "InProgress";
   if (status === "InProgress") return "Ready";
-  if (status === "Ready") return "Delivered";
+  if (status === "Ready") return "Claimed";
   return null;
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import Button from "@mui/material/Button";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import AddIcon from "@mui/icons-material/Add";
 import { SectionCard } from "../../../shared/components/SectionCard";
+import { ToolbarStack } from "../../../shared/components/ToolbarStack";
 
 type EmployeesToolbarProps = {
   search: string;
@@ -15,11 +15,7 @@ type EmployeesToolbarProps = {
 export function EmployeesToolbar({ search, onSearchChange, onAdd }: EmployeesToolbarProps) {
   return (
     <SectionCard sx={{ p: 2 }}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { xs: "stretch", sm: "center" } }}
-      >
+      <ToolbarStack>
         <TextField
           size="small"
           label="Search employees"
@@ -28,10 +24,15 @@ export function EmployeesToolbar({ search, onSearchChange, onAdd }: EmployeesToo
           onChange={(event) => onSearchChange(event.target.value)}
           sx={{ flex: 1, minWidth: 0 }}
         />
-        <Button variant="contained" startIcon={<AddIcon />} onClick={onAdd}>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={onAdd}
+          sx={{ ml: { sm: "auto" } }}
+        >
           Add employee
         </Button>
-      </Stack>
+      </ToolbarStack>
     </SectionCard>
   );
 }

@@ -12,13 +12,16 @@ import type {
   OrderEmployee,
   OrderLine,
   OrderLineStatus,
+  OrderNote,
   OrderStatus,
+  OrderTag,
   Payment,
   PaymentMethod,
   Refund,
   Service,
   ServiceConsumable,
   StockMovement,
+  Tag,
 } from "./types";
 import { CURRENCY } from "../lib/money";
 import {
@@ -432,6 +435,37 @@ const ORDER_EMPLOYEES: OrderEmployee[] = [
   { id: "oem-05", orderId: "ord-03", employeeId: "emp-04", createdAt: OPENING_DATE },
 ];
 
+type TagDefinition = {
+  id: string;
+  name: string;
+  color: string;
+};
+
+const TAG_DEFINITIONS: TagDefinition[] = [
+  { id: "tag-urgent", name: "Urgent", color: "#b91c1c" },
+  { id: "tag-express", name: "Express", color: "#b45309" },
+  { id: "tag-fragile", name: "Fragile", color: "#0369a1" },
+  { id: "tag-pickup", name: "Pickup", color: "#0f766e" },
+];
+
+const TAGS: Tag[] = TAG_DEFINITIONS.map((definition) => ({
+  id: definition.id,
+  name: definition.name,
+  nameKey: definition.name.toLowerCase(),
+  color: definition.color,
+  createdAt: OPENING_DATE,
+  updatedAt: OPENING_DATE,
+  deletedAt: null,
+}));
+
+const ORDER_TAGS: OrderTag[] = [
+  { id: "otg-01-01", orderId: "ord-01", tagId: "tag-pickup", createdAt: OPENING_DATE },
+  { id: "otg-02-01", orderId: "ord-02", tagId: "tag-express", createdAt: OPENING_DATE },
+  { id: "otg-04-01", orderId: "ord-04", tagId: "tag-urgent", createdAt: OPENING_DATE },
+  { id: "otg-05-01", orderId: "ord-05", tagId: "tag-fragile", createdAt: OPENING_DATE },
+  { id: "otg-08-01", orderId: "ord-08", tagId: "tag-express", createdAt: OPENING_DATE },
+];
+
 const ITEMS: Item[] = ITEM_DEFINITIONS.map((definition) => ({
   id: definition.id,
   sku: definition.sku,
@@ -581,7 +615,6 @@ type OrderSpec = {
   cancelledAt?: string;
   shippingFee?: number;
   allowNegativeStock?: boolean;
-  notes?: string;
   lines: LineSpec[];
   discountIds?: string[];
   payments?: PaymentSpec[];
@@ -601,7 +634,6 @@ const ORDER_SPECS: OrderSpec[] = [
       { kind: "item", id: "itm-05", count: 1, status: "Received" },
     ],
     discountIds: ["dsc-01"],
-    notes: "Customer will pick up Saturday morning.",
   },
   {
     id: "ord-02",
@@ -627,7 +659,7 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-12-05T11:00:00.000Z",
     lines: [
       { kind: "service", id: "svc-05", count: 2, status: "Received" },
-      { kind: "item", id: "itm-01", count: 1, status: "Received" },
+      { kind: "item", id: "itm-01", count: 1, status: "Claimed" },
     ],
   },
   {
@@ -654,7 +686,7 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-12-03T12:00:00.000Z",
     lines: [
       { kind: "service", id: "svc-02", count: 1, status: "Ready" },
-      { kind: "item", id: "itm-01", count: 2, status: "Delivered" },
+      { kind: "item", id: "itm-01", count: 2, status: "Claimed" },
     ],
     discountIds: ["dsc-03"],
     payments: [{ method: "Card", fraction: 0.5, paidAt: "2026-12-03T12:30:00.000Z", reference: "CARD-8841" }],
@@ -669,9 +701,9 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-12-02T09:00:00.000Z",
     fulfilledAt: "2026-12-02T17:00:00.000Z",
     lines: [
-      { kind: "service", id: "svc-01", count: 4, status: "Delivered" },
-      { kind: "service", id: "svc-03", count: 2, status: "Delivered" },
-      { kind: "item", id: "itm-06", count: 4, status: "Delivered" },
+      { kind: "service", id: "svc-01", count: 4, status: "Claimed" },
+      { kind: "service", id: "svc-03", count: 2, status: "Claimed" },
+      { kind: "item", id: "itm-06", count: 4, status: "Claimed" },
     ],
     discountIds: ["dsc-02"],
     payments: [
@@ -689,8 +721,8 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-12-01T10:00:00.000Z",
     fulfilledAt: "2026-12-01T18:00:00.000Z",
     lines: [
-      { kind: "service", id: "svc-04", count: 1, status: "Delivered" },
-      { kind: "service", id: "svc-07", count: 1, status: "Delivered" },
+      { kind: "service", id: "svc-04", count: 1, status: "Claimed" },
+      { kind: "service", id: "svc-07", count: 1, status: "Claimed" },
     ],
     payments: [{ method: "BankTransfer", fraction: 0.5, paidAt: "2026-12-01T10:10:00.000Z", reference: "BPI-5501" }],
   },
@@ -704,8 +736,8 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-11-30T08:30:00.000Z",
     fulfilledAt: "2026-11-30T16:00:00.000Z",
     lines: [
-      { kind: "service", id: "svc-05", count: 3, status: "Delivered" },
-      { kind: "item", id: "itm-08", count: 2, status: "Delivered" },
+      { kind: "service", id: "svc-05", count: 3, status: "Claimed" },
+      { kind: "item", id: "itm-08", count: 2, status: "Claimed" },
     ],
     discountIds: ["dsc-01"],
     payments: [{ method: "Card", fraction: 1, paidAt: "2026-11-30T08:40:00.000Z", reference: "CARD-7712" }],
@@ -730,7 +762,6 @@ const ORDER_SPECS: OrderSpec[] = [
       { kind: "service", id: "svc-01", count: 1, status: "Cancelled" },
       { kind: "item", id: "itm-07", count: 1, status: "Cancelled" },
     ],
-    notes: "Customer cancelled before drop-off.",
   },
   {
     id: "ord-10",
@@ -742,8 +773,8 @@ const ORDER_SPECS: OrderSpec[] = [
     confirmedAt: "2026-11-28T09:00:00.000Z",
     fulfilledAt: "2026-11-28T15:00:00.000Z",
     lines: [
-      { kind: "service", id: "svc-08", count: 2, status: "Delivered" },
-      { kind: "item", id: "itm-02", count: 1, status: "Delivered" },
+      { kind: "service", id: "svc-08", count: 2, status: "Claimed" },
+      { kind: "item", id: "itm-02", count: 1, status: "Claimed" },
     ],
     discountIds: ["dsc-01"],
     payments: [{ method: "Cash", fraction: 1, paidAt: "2026-11-28T09:10:00.000Z" }],
@@ -755,6 +786,25 @@ const ORDER_SPECS: OrderSpec[] = [
         reason: "Service could not be completed as promised.",
       },
     ],
+  },
+];
+
+type OrderNoteSpec = {
+  orderId: string;
+  body: string;
+  createdAt: string;
+};
+
+const ORDER_NOTE_SPECS: OrderNoteSpec[] = [
+  {
+    orderId: "ord-01",
+    body: "Customer will pick up Saturday morning.",
+    createdAt: "2026-12-07T08:16:00.000Z",
+  },
+  {
+    orderId: "ord-09",
+    body: "Customer cancelled before drop-off.",
+    createdAt: "2026-11-29T12:05:00.000Z",
   },
 ];
 
@@ -783,6 +833,13 @@ function buildSeed() {
 
   const orders: Order[] = [];
   const orderLines: OrderLine[] = [];
+  const orderNotes: OrderNote[] = ORDER_NOTE_SPECS.map((spec, index) => ({
+    id: `onote-${String(index + 1).padStart(2, "0")}`,
+    orderId: spec.orderId,
+    body: spec.body,
+    createdAt: spec.createdAt,
+    updatedAt: spec.createdAt,
+  }));
   const appliedDiscounts: AppliedDiscount[] = [];
   const payments: Payment[] = [];
   const refunds: Refund[] = [];
@@ -844,7 +901,7 @@ function buildSeed() {
         consumptionPostedAt:
           lineType === "Service" &&
           consumptionAllowed &&
-          (lineSpec.status === "Ready" || lineSpec.status === "Delivered")
+          (lineSpec.status === "Ready" || lineSpec.status === "Claimed")
             ? updatedAt
             : null,
         createdAt: spec.createdAt,
@@ -893,7 +950,6 @@ function buildSeed() {
       shippingFee: spec.shippingFee ?? 0,
       total: totals.total,
       allowNegativeStock: spec.allowNegativeStock ?? false,
-      notes: spec.notes ?? null,
       confirmedAt: spec.confirmedAt ?? null,
       fulfilledAt: spec.fulfilledAt ?? null,
       cancelledAt: spec.cancelledAt ?? null,
@@ -989,7 +1045,14 @@ function buildSeed() {
           });
         }
       }
-      if (line.lineType === "Item" && line.itemId && line.status === "Delivered") {
+      if (
+        line.lineType === "Item" &&
+        line.itemId &&
+        line.status === "Claimed" &&
+        (spec.status === "Confirmed" ||
+          spec.status === "Fulfilled" ||
+          spec.status === "Refunded")
+      ) {
         stockMovements.push({
           id: `stm-${line.id}-sale`,
           itemId: line.itemId,
@@ -1069,10 +1132,13 @@ function buildSeed() {
     discountItems: DISCOUNT_ITEMS,
     orders,
     orderLines,
+    orderNotes,
     appliedDiscounts,
     payments,
     refunds,
     stockMovements,
+    tags: TAGS,
+    orderTags: ORDER_TAGS,
   };
 }
 
@@ -1091,7 +1157,10 @@ export const SEED_DISCOUNT_SERVICES = SEED.discountServices;
 export const SEED_DISCOUNT_ITEMS = SEED.discountItems;
 export const SEED_ORDERS = SEED.orders;
 export const SEED_ORDER_LINES = SEED.orderLines;
+export const SEED_ORDER_NOTES = SEED.orderNotes;
 export const SEED_APPLIED_DISCOUNTS = SEED.appliedDiscounts;
 export const SEED_PAYMENTS = SEED.payments;
 export const SEED_REFUNDS = SEED.refunds;
 export const SEED_STOCK_MOVEMENTS = SEED.stockMovements;
+export const SEED_TAGS = SEED.tags;
+export const SEED_ORDER_TAGS = SEED.orderTags;

@@ -54,8 +54,8 @@ export function RecipesPanel({ services, consumablesByService, itemsById }: Reci
                     return (
                       <Stack
                         key={consumable.id}
-                        direction="row"
-                        spacing={1}
+                        direction={{ xs: "column", sm: "row" }}
+                        spacing={{ xs: 0.25, sm: 1 }}
                         sx={{ justifyContent: "space-between" }}
                       >
                         <Typography variant="body2">{item?.name ?? "Unknown item"}</Typography>
