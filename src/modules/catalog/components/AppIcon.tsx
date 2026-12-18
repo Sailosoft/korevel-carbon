@@ -5,10 +5,9 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import type { AppDescriptor } from "@/modules/registry";
 import type { AppVisual } from "../appVisuals";
-import { GridIcon, LeafIcon, SlidersIcon, SparkIcon } from "./icons";
+import { GridIcon, SlidersIcon, SparkIcon } from "./icons";
 
 const APP_GLYPHS: Record<string, (props: { size?: number }) => ReactElement> = {
-  "carbon-portal": LeafIcon,
   reports: SlidersIcon,
   analytics: GridIcon,
 };

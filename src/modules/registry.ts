@@ -14,14 +14,6 @@ export type AppDescriptor = {
 // (src/app/modules/{id}) and appending one entry here.
 export const APP_REGISTRY: AppDescriptor[] = [
   {
-    id: "carbon-portal",
-    name: "Carbon Portal",
-    description:
-      "Central hub for carbon accounting, emissions tracking, and sustainability reporting.",
-    href: "/modules/carbon-portal",
-    status: "available",
-  },
-  {
     id: "glassglow-erp",
     name: "Glassglow ERP",
     description:

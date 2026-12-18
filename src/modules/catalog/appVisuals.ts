@@ -34,14 +34,7 @@ const PALETTE: AppVisual[] = [
 
 export const DEFAULT_VISUAL: AppVisual = PALETTE[0];
 
-export const APP_VISUALS: Record<string, AppVisual> = {
-  "carbon-portal": {
-    accent: "#34e0a1",
-    gradient: "linear-gradient(135deg, #34e0a1 0%, #22d3ee 55%, #38bdf8 100%)",
-    glow: "rgba(52, 224, 161, 0.5)",
-    tag: "CORE PLATFORM",
-  },
-};
+export const APP_VISUALS: Record<string, AppVisual> = {};
 
 function hashPick(id: string): AppVisual {
   let hash = 0;
