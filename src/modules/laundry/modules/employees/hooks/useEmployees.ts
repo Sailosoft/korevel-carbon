@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { Employee, OrderEmployee } from "../../../db/types";
+import type { Employee, OrderEmployee, User } from "../../../db/types";
 import type { EmployeeOption } from "../types";
 
 function sortEmployees(employees: Employee[]): Employee[] {
@@ -38,6 +38,21 @@ export function useEmployeeOptions(): EmployeeOption[] | undefined {
       value: employee.id,
       label: employee.role ? `${employee.name} — ${employee.role}` : employee.name,
     }));
+  }, []);
+}
+
+export function useLinkedUsers(): Map<string, User> | undefined {
+  return useLiveQuery(async () => {
+    const users = await laundryDb.users.toArray();
+    const linked = new Map<string, User>();
+    for (const user of users) {
+      if (user.deletedAt !== null || !user.employeeId) continue;
+      const existing = linked.get(user.employeeId);
+      if (!existing || (!existing.isActive && user.isActive)) {
+        linked.set(user.employeeId, user);
+      }
+    }
+    return linked;
   }, []);
 }
 

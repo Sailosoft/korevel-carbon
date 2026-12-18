@@ -5,7 +5,7 @@ import Switch from "@mui/material/Switch";
 import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { GridColDef } from "@mui/x-data-grid";
-import type { Employee } from "../../../db/types";
+import type { Employee, User } from "../../../db/types";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
@@ -23,6 +23,7 @@ import {
 type EmployeesTableProps = {
   rows: Employee[];
   orderCountByEmployee: Map<string, number>;
+  linkedUsers: Map<string, User> | undefined;
   loading: boolean;
   onEdit: (employee: Employee) => void;
   onArchive: (employee: Employee) => void;
@@ -39,13 +40,14 @@ function EmployeesEmptyState() {
 }
 
 const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
-  sm: { phone: false, orderCount: false },
+  sm: { phone: false, orderCount: false, login: false },
   md: { orderCount: false },
 };
 
 export function EmployeesTable({
   rows,
   orderCountByEmployee,
+  linkedUsers,
   loading,
   onEdit,
   onArchive,
@@ -74,6 +76,15 @@ export function EmployeesTable({
       headerName: "Phone",
       width: 140,
       valueFormatter: (value) => (value ? String(value) : "—"),
+    },
+    {
+      field: "login",
+      headerName: "Login",
+      width: 150,
+      valueGetter: (_value, row) => {
+        const user = linkedUsers?.get(row.id);
+        return user ? `@${user.username}` : "—";
+      },
     },
     {
       field: "orderCount",
@@ -152,32 +163,40 @@ export function EmployeesTable({
       emptyState={<EmployeesEmptyState />}
       columnVisibility={COLUMN_VISIBILITY}
       height="clamp(360px, calc(100dvh - 320px), 600px)"
-      renderMobileCard={(employee) => (
-        <MobileRecordCard
-          primary={employee.name}
-          secondary={employee.role ?? "No role set"}
-          trailing={
-            <Switch
-              size="small"
-              checked={employee.isActive}
-              onChange={() => onToggleActive(employee)}
-              slotProps={{ input: { "aria-label": `Toggle ${employee.name}` } }}
-            />
-          }
-          onOpen={() => onEdit(employee)}
-          actions={mobileActions(employee)}
-          meta={
-            <Stack spacing={0.5}>
-              <MobileField label="Phone" value={employee.phone ?? "—"} />
-              <MobileField
-                label="Assigned orders"
-                value={orderCountByEmployee.get(employee.id) ?? 0}
-                tone="muted"
+      renderMobileCard={(employee) => {
+        const linkedUser = linkedUsers?.get(employee.id);
+        return (
+          <MobileRecordCard
+            primary={employee.name}
+            secondary={employee.role ?? "No role set"}
+            trailing={
+              <Switch
+                size="small"
+                checked={employee.isActive}
+                onChange={() => onToggleActive(employee)}
+                slotProps={{ input: { "aria-label": `Toggle ${employee.name}` } }}
               />
-            </Stack>
-          }
-        />
-      )}
+            }
+            onOpen={() => onEdit(employee)}
+            actions={mobileActions(employee)}
+            meta={
+              <Stack spacing={0.5}>
+                <MobileField label="Phone" value={employee.phone ?? "—"} />
+                <MobileField
+                  label="Login"
+                  value={linkedUser ? `@${linkedUser.username}` : "—"}
+                  tone="muted"
+                />
+                <MobileField
+                  label="Assigned orders"
+                  value={orderCountByEmployee.get(employee.id) ?? 0}
+                  tone="muted"
+                />
+              </Stack>
+            }
+          />
+        );
+      }}
     />
   );
 }

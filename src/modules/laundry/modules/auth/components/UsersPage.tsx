@@ -83,6 +83,11 @@ export function UsersPage() {
 
   const roleName = (id: string) => data?.roles.find((role) => role.id === id)?.name ?? "Unknown";
   const groups = Array.from(new Set(ALL_PERMISSIONS.map((item) => item.group)));
+  const linkedEmployeeIds = new Set(
+    (data?.users ?? [])
+      .filter((user) => user.id !== userForm?.id && user.employeeId)
+      .map((user) => user.employeeId as string),
+  );
 
   const handleSaveUser = async () => {
     if (!userForm || saving) return;
@@ -198,7 +203,11 @@ export function UsersPage() {
                               username: user.username,
                               displayName: user.displayName,
                               roleId: user.roleId,
-                              employeeId: user.employeeId ?? "",
+                              employeeId:
+                                user.employeeId &&
+                                data?.employees.some((employee) => employee.id === user.employeeId)
+                                  ? user.employeeId
+                                  : "",
                               isActive: user.isActive,
                             })
                           }
@@ -314,11 +323,23 @@ export function UsersPage() {
                 <InputLabel id="user-employee-label">Linked employee (optional)</InputLabel>
                 <Select labelId="user-employee-label" label="Linked employee (optional)" value={userForm.employeeId} onChange={(e) => setUserForm({ ...userForm, employeeId: e.target.value })}>
                   <MenuItem value="">None</MenuItem>
-                  {(data?.employees ?? []).map((employee) => (
-                    <MenuItem key={employee.id} value={employee.id}>{employee.name}</MenuItem>
-                  ))}
+                  {(data?.employees ?? [])
+                    .filter(
+                      (employee) =>
+                        !linkedEmployeeIds.has(employee.id) &&
+                        (employee.isActive || employee.id === userForm.employeeId),
+                    )
+                    .map((employee) => (
+                      <MenuItem key={employee.id} value={employee.id}>
+                        {employee.name}
+                        {employee.isActive ? "" : " (inactive)"}
+                      </MenuItem>
+                    ))}
                 </Select>
               </FormControl>
+              <Typography variant="caption" color="text.secondary">
+                Each employee can be linked to only one user.
+              </Typography>
               <FormControlLabel control={<Switch checked={userForm.isActive} onChange={(e) => setUserForm({ ...userForm, isActive: e.target.checked })} />} label="Active" />
             </Stack>
           ) : null}

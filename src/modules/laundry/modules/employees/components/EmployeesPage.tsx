@@ -11,12 +11,13 @@ import { DeleteEmployeeDialog } from "./DeleteEmployeeDialog";
 import { EmployeeDialog } from "./EmployeeDialog";
 import { EmployeesTable } from "./EmployeesTable";
 import { EmployeesToolbar } from "./EmployeesToolbar";
-import { useAllOrderEmployees, useEmployees } from "../hooks/useEmployees";
+import { useAllOrderEmployees, useEmployees, useLinkedUsers } from "../hooks/useEmployees";
 import { saveEmployee } from "../services/employeeService";
 
 export function EmployeesPage() {
   const employees = useEmployees();
   const assignments = useAllOrderEmployees();
+  const linkedUsers = useLinkedUsers();
   const notify = useUiStore((state) => state.notify);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 200);
@@ -81,7 +82,8 @@ export function EmployeesPage() {
       <EmployeesTable
         rows={rows}
         orderCountByEmployee={orderCountByEmployee}
-        loading={employees === undefined || assignments === undefined}
+        linkedUsers={linkedUsers}
+        loading={employees === undefined || assignments === undefined || linkedUsers === undefined}
         onEdit={handleEdit}
         onArchive={setDeleting}
         onToggleActive={handleToggleActive}
@@ -92,11 +94,13 @@ export function EmployeesPage() {
       <EmployeeDialog
         open={dialogOpen}
         employee={editing}
+        linkedUser={editing ? linkedUsers?.get(editing.id) ?? null : null}
         onClose={() => setDialogOpen(false)}
       />
       <DeleteEmployeeDialog
         open={deleting !== null}
         employee={deleting}
+        linkedUser={deleting ? linkedUsers?.get(deleting.id) ?? null : null}
         onClose={() => setDeleting(null)}
       />
     </Stack>

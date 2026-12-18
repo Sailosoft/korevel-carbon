@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const SCHEMA_V2: Record<string, string> = {
   customers: "id, createdAt",
@@ -30,7 +30,7 @@ export const SCHEMA_V3: Record<string, string> = {
   orderNotes: "id, orderId, createdAt, [orderId+createdAt]",
 };
 
-export const SCHEMA: Record<string, string> = {
+export const SCHEMA_V4: Record<string, string> = {
   customers: "id, createdAt, deletedAt",
   customerContacts: "id, customerId",
   customerAddresses: "id, customerId",
@@ -90,4 +90,9 @@ export const SCHEMA: Record<string, string> = {
   cashDrawerSessions: "id, status, openedAt",
   cashMovements: "id, sessionId, type, createdAt",
   discountOverrides: "id, orderId, discountId, createdAt",
+};
+
+export const SCHEMA: Record<string, string> = {
+  ...SCHEMA_V4,
+  users: "id, &usernameKey, roleId, employeeId, isActive, deletedAt",
 };

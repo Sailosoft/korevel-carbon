@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable, type Transaction } from "dexie";
 import { ID_PREFIX, newId } from "../lib/ids";
-import { SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_VERSION } from "./schema";
+import { SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_VERSION } from "./schema";
 import type {
   ActivityLog,
   AppSettings,
@@ -270,6 +270,30 @@ async function migrateV3ToV4(tx: Transaction): Promise<void> {
   void now;
 }
 
+async function migrateV4ToV5(tx: Transaction): Promise<void> {
+  const usersTable = tx.table<User, string>("users");
+  const users = await usersTable.toArray();
+  const byEmployee = new Map<string, User[]>();
+  for (const user of users) {
+    if (user.deletedAt !== null || !user.employeeId) continue;
+    const group = byEmployee.get(user.employeeId) ?? [];
+    group.push(user);
+    byEmployee.set(user.employeeId, group);
+  }
+  for (const group of byEmployee.values()) {
+    if (group.length <= 1) continue;
+    const [, ...duplicates] = [...group].sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      const updated = b.updatedAt.localeCompare(a.updatedAt);
+      if (updated !== 0) return updated;
+      return a.id.localeCompare(b.id);
+    });
+    for (const user of duplicates) {
+      await usersTable.put({ ...user, employeeId: null });
+    }
+  }
+}
+
 export class LaundryDB extends Dexie {
   customers!: EntityTable<Customer, "id">;
   customerContacts!: EntityTable<CustomerContact, "id">;
@@ -324,7 +348,8 @@ export class LaundryDB extends Dexie {
     super("laundry");
     this.version(2).stores(SCHEMA_V2);
     this.version(3).stores(SCHEMA_V3).upgrade(migrateV2ToV3);
-    this.version(SCHEMA_VERSION).stores(SCHEMA).upgrade(migrateV3ToV4);
+    this.version(4).stores(SCHEMA_V4).upgrade(migrateV3ToV4);
+    this.version(SCHEMA_VERSION).stores(SCHEMA).upgrade(migrateV4ToV5);
   }
 }
 

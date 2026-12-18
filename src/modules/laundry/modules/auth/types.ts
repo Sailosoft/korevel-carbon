@@ -8,6 +8,7 @@ export type ActorSnapshot = {
   roleName: string;
   isSuperAdmin: boolean;
   permissions: PermissionKey[];
+  employeeId: string | null;
 };
 
 export type AuthUserBundle = {
@@ -24,6 +25,7 @@ export const SYSTEM_ACTOR: ActorSnapshot = {
   roleName: "System",
   isSuperAdmin: true,
   permissions: [],
+  employeeId: null,
 };
 
 export function actorFrom(user: User, role: Role | null): ActorSnapshot {
@@ -35,5 +37,6 @@ export function actorFrom(user: User, role: Role | null): ActorSnapshot {
     roleName: role?.name ?? "No role",
     isSuperAdmin: role?.isSuperAdmin ?? false,
     permissions: role?.permissions ?? [],
+    employeeId: user.employeeId ?? null,
   };
 }

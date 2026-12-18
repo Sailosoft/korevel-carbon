@@ -37,73 +37,103 @@ export async function saveUser(input: UserInput): Promise<User> {
   const username = requiredText(input.username, "Username");
   const usernameKey = normalizeCode(username);
   const displayName = requiredText(input.displayName, "Display name");
-  const role = await laundryDb.roles.get(input.roleId);
-  if (!role || role.deletedAt !== null) throw new Error("Select a valid role.");
 
-  const existingUsers = await laundryDb.users.toArray();
-  const owner = existingUsers.find(
-    (user) => user.usernameKey === usernameKey && user.id !== input.id,
-  );
-  if (owner) throw new Error(`Username ${username} is already taken.`);
+  return laundryDb.transaction(
+    "rw",
+    laundryDb.users,
+    laundryDb.roles,
+    laundryDb.employees,
+    laundryDb.activityLog,
+    async () => {
+      const role = await laundryDb.roles.get(input.roleId);
+      if (!role || role.deletedAt !== null) throw new Error("Select a valid role.");
 
-  const now = new Date().toISOString();
-  if (input.id) {
-    const existing = await laundryDb.users.get(input.id);
-    if (!existing || existing.deletedAt !== null) throw new Error("This user no longer exists.");
-    const next: User = {
-      ...existing,
-      username,
-      usernameKey,
-      displayName,
-      roleId: role.id,
-      employeeId: input.employeeId,
-      isActive: input.isActive,
-      updatedAt: now,
-    };
-    if (!next.isActive && existing.isActive && role.isSuperAdmin) {
-      const activeSupers = existingUsers.filter(
-        (user) =>
-          user.id !== existing.id &&
-          user.deletedAt === null &&
-          user.isActive &&
-          user.roleId === role.id,
+      const existingUsers = await laundryDb.users.toArray();
+      const owner = existingUsers.find(
+        (user) => user.usernameKey === usernameKey && user.id !== input.id,
       );
-      if (activeSupers.length === 0) {
-        throw new Error("At least one active SystemAdmin user must remain.");
-      }
-    }
-    await laundryDb.users.put(next);
-    await recordActivity({
-      module: "Users",
-      entityType: "user",
-      entityId: next.id,
-      action: "Updated",
-      summary: `User ${next.username} updated.`,
-    });
-    return next;
-  }
+      if (owner) throw new Error(`Username ${username} is already taken.`);
 
-  const created: User = {
-    id: newId(ID_PREFIX.user),
-    username,
-    usernameKey,
-    displayName,
-    roleId: role.id,
-    employeeId: input.employeeId,
-    isActive: input.isActive,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-  };
-  await laundryDb.users.add(created);
-  await recordActivity({
-    module: "Users",
-    entityType: "user",
-    entityId: created.id,
-    action: "Created",
-    summary: `User ${created.username} created.`,
-  });
-  return created;
+      if (input.employeeId !== null) {
+        const employee = await laundryDb.employees.get(input.employeeId);
+        if (!employee || employee.deletedAt !== null) {
+          throw new Error("Select a valid employee.");
+        }
+        const linked = existingUsers.find(
+          (user) =>
+            user.id !== input.id &&
+            user.deletedAt === null &&
+            user.employeeId === employee.id,
+        );
+        if (linked) {
+          throw new Error(
+            `Employee ${employee.name} is already linked to @${linked.username}.`,
+          );
+        }
+      }
+
+      const now = new Date().toISOString();
+      if (input.id) {
+        const existing = await laundryDb.users.get(input.id);
+        if (!existing || existing.deletedAt !== null) {
+          throw new Error("This user no longer exists.");
+        }
+        const next: User = {
+          ...existing,
+          username,
+          usernameKey,
+          displayName,
+          roleId: role.id,
+          employeeId: input.employeeId,
+          isActive: input.isActive,
+          updatedAt: now,
+        };
+        if (!next.isActive && existing.isActive && role.isSuperAdmin) {
+          const activeSupers = existingUsers.filter(
+            (user) =>
+              user.id !== existing.id &&
+              user.deletedAt === null &&
+              user.isActive &&
+              user.roleId === role.id,
+          );
+          if (activeSupers.length === 0) {
+            throw new Error("At least one active SystemAdmin user must remain.");
+          }
+        }
+        await laundryDb.users.put(next);
+        await recordActivity({
+          module: "Users",
+          entityType: "user",
+          entityId: next.id,
+          action: "Updated",
+          summary: `User ${next.username} updated.`,
+        });
+        return next;
+      }
+
+      const created: User = {
+        id: newId(ID_PREFIX.user),
+        username,
+        usernameKey,
+        displayName,
+        roleId: role.id,
+        employeeId: input.employeeId,
+        isActive: input.isActive,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await laundryDb.users.add(created);
+      await recordActivity({
+        module: "Users",
+        entityType: "user",
+        entityId: created.id,
+        action: "Created",
+        summary: `User ${created.username} created.`,
+      });
+      return created;
+    },
+  );
 }
 
 export async function archiveUser(id: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { laundryDb } from "../../../db/database";
 import type { Employee } from "../../../db/types";
 import { assertPermission } from "../../auth/services/actor";
+import { recordActivity } from "../../audit/services/activityService";
 import { ID_PREFIX, newId } from "../../../lib/ids";
 import { requiredText } from "../../../lib/validation";
 import { recordOrderEvent } from "../../orders/services/orderEventService";
@@ -52,18 +53,52 @@ export async function saveEmployee(input: EmployeeInput): Promise<Employee> {
 }
 
 export async function archiveEmployee(id: string): Promise<void> {
-  await assertPermission("employees.manage");
-  const affectedOrderIds = await laundryDb.transaction(
+  const actor = await assertPermission("employees.manage");
+  const result = await laundryDb.transaction(
     "rw",
-    laundryDb.employees,
-    laundryDb.orderEmployees,
-    laundryDb.orderLineEmployees,
-    laundryDb.orderLines,
+    [
+      laundryDb.employees,
+      laundryDb.orderEmployees,
+      laundryDb.orderLineEmployees,
+      laundryDb.orderLines,
+      laundryDb.users,
+      laundryDb.roles,
+    ],
     async () => {
       const employee = await laundryDb.employees.get(id);
       if (!employee || employee.deletedAt !== null) {
         throw new Error("This employee no longer exists.");
       }
+
+      const linkedUsers = (
+        await laundryDb.users.where("employeeId").equals(id).toArray()
+      ).filter((user) => user.deletedAt === null);
+      if (linkedUsers.some((user) => user.id === actor.id)) {
+        throw new Error(
+          "You cannot archive the employee linked to the account you are using.",
+        );
+      }
+
+      const roles = await laundryDb.roles.toArray();
+      const rolesById = new Map(roles.map((role) => [role.id, role]));
+      const allUsers = await laundryDb.users.toArray();
+      for (const user of linkedUsers) {
+        const role = rolesById.get(user.roleId);
+        if (!role?.isSuperAdmin) continue;
+        const otherActiveSupers = allUsers.some(
+          (candidate) =>
+            candidate.id !== user.id &&
+            candidate.deletedAt === null &&
+            candidate.isActive &&
+            candidate.roleId === role.id,
+        );
+        if (!otherActiveSupers) {
+          throw new Error(
+            `Cannot archive: @${user.username} is the last active SystemAdmin.`,
+          );
+        }
+      }
+
       const assignments = await laundryDb.orderEmployees
         .where("employeeId")
         .equals(id)
@@ -81,16 +116,39 @@ export async function archiveEmployee(id: string): Promise<void> {
       });
       await laundryDb.orderEmployees.where("employeeId").equals(id).delete();
       await laundryDb.orderLineEmployees.where("employeeId").equals(id).delete();
+      for (const user of linkedUsers) {
+        await laundryDb.users.put({
+          ...user,
+          employeeId: null,
+          isActive: false,
+          updatedAt: now,
+        });
+      }
       const orderIds = new Set(assignments.map((assignment) => assignment.orderId));
       for (const lineAssignment of lineAssignments) {
         const line = await laundryDb.orderLines.get(lineAssignment.orderLineId);
         if (line) orderIds.add(line.orderId);
       }
-      return { orderIds: Array.from(orderIds) };
+      return {
+        orderIds: Array.from(orderIds),
+        linkedUsers,
+        employeeName: employee.name,
+      };
     },
   );
 
-  for (const orderId of affectedOrderIds.orderIds) {
+  for (const user of result.linkedUsers) {
+    await recordActivity({
+      module: "Users",
+      entityType: "user",
+      entityId: user.id,
+      action: "Updated",
+      summary: `User @${user.username} unlinked and deactivated (employee ${result.employeeName} archived).`,
+      actor: { id: actor.id, name: actor.name },
+    });
+  }
+
+  for (const orderId of result.orderIds) {
     await recordOrderEvent(orderId, "EmployeesAssigned", "An assigned employee was archived.");
   }
 }

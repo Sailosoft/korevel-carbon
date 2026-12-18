@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import type { Employee } from "../../../db/types";
+import Typography from "@mui/material/Typography";
+import type { Employee, User } from "../../../db/types";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
 import { saveEmployee } from "../services/employeeService";
@@ -33,10 +37,16 @@ function buildForm(employee: Employee | null): FormState {
 type EmployeeDialogProps = {
   open: boolean;
   employee: Employee | null;
+  linkedUser: User | null;
   onClose: () => void;
 };
 
-export function EmployeeDialog({ open, employee, onClose }: EmployeeDialogProps) {
+export function EmployeeDialog({
+  open,
+  employee,
+  linkedUser,
+  onClose,
+}: EmployeeDialogProps) {
   const notify = useUiStore((state) => state.notify);
   const [form, setForm] = useState<FormState>(() => buildForm(employee));
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +142,37 @@ export function EmployeeDialog({ open, employee, onClose }: EmployeeDialogProps)
           }
           label="Active and assignable"
         />
+        {employee ? (
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              flexWrap: "wrap",
+              px: 1.5,
+              py: 1,
+              borderRadius: 1,
+              bgcolor: "action.hover",
+            }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {linkedUser
+                ? `Linked login: @${linkedUser.username} (${linkedUser.displayName})${
+                    linkedUser.isActive ? "" : " — inactive"
+                  }`
+                : "No login linked."}
+            </Typography>
+            <Button
+              component={Link}
+              href={"/modules/laundry/users" as Route}
+              size="small"
+              color="inherit"
+            >
+              Manage users
+            </Button>
+          </Box>
+        ) : null}
       </Stack>
     </FormDialog>
   );
