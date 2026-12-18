@@ -4,6 +4,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import AddCircleOutlinedIcon from "@mui/icons-material/AddCircleOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
+import RestoreFromTrashOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
 import type { GridColDef } from "@mui/x-data-grid";
 import { formatQuantity } from "../../../lib/format";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
@@ -28,6 +29,7 @@ type StockTableProps = {
   loading: boolean;
   onRestock: (row: StockRow) => void;
   onAdjust: (row: StockRow) => void;
+  onWastage?: (row: StockRow) => void;
 };
 
 function StockEmptyState() {
@@ -44,7 +46,7 @@ const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
   md: { reorderLevel: false },
 };
 
-export function StockTable({ rows, loading, onRestock, onAdjust }: StockTableProps) {
+export function StockTable({ rows, loading, onRestock, onAdjust, onWastage }: StockTableProps) {
   const columns: GridColDef<StockRow>[] = [
     {
       field: "item",
@@ -114,6 +116,26 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
           : formatQuantity(Number(value), ITEM_UNIT_LABEL[(row as StockRow).item.unit]),
     },
     {
+      field: "suggested",
+      headerName: "Suggested",
+      width: 100,
+      align: "right",
+      headerAlign: "right",
+      valueGetter: (_value, row) => row.suggestedQty ?? 0,
+      renderCell: (params) =>
+        params.row.low ? (
+          <GridCell justify="flex-end">
+            <Typography variant="body2" sx={{ fontWeight: 700, color: "warning.main" }}>
+              {params.row.suggestedQty ?? 0}
+            </Typography>
+          </GridCell>
+        ) : (
+          <GridCell justify="flex-end">
+            <Typography variant="caption" color="text.secondary">—</Typography>
+          </GridCell>
+        ),
+    },
+    {
       field: "state",
       headerName: "State",
       width: 90,
@@ -151,6 +173,17 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
           color: "warning.main",
           onClick: () => onAdjust(params.row),
         }),
+        ...(onWastage
+          ? [
+              buildGridAction({
+                key: "wastage",
+                label: "Wastage",
+                icon: RestoreFromTrashOutlinedIcon,
+                color: "error.main",
+                onClick: () => onWastage(params.row),
+              }),
+            ]
+          : []),
       ],
     },
   ];
@@ -170,6 +203,17 @@ export function StockTable({ rows, loading, onRestock, onAdjust }: StockTablePro
       color: "warning.main",
       onClick: () => onAdjust(row),
     },
+    ...(onWastage
+      ? [
+          {
+            key: "wastage",
+            label: "Record wastage",
+            icon: RestoreFromTrashOutlinedIcon,
+            color: "error.main" as const,
+            onClick: () => onWastage(row),
+          },
+        ]
+      : []),
   ];
 
   return (

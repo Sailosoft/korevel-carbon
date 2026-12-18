@@ -16,6 +16,7 @@ type OrderDiscountsPanelProps = {
   lines: OrderLine[];
   onApply: () => void;
   onRemove: (applied: AppliedDiscount) => void;
+  onSyncAutomatic?: () => void;
 };
 
 export function OrderDiscountsPanel({
@@ -25,6 +26,7 @@ export function OrderDiscountsPanel({
   lines,
   onApply,
   onRemove,
+  onSyncAutomatic,
 }: OrderDiscountsPanelProps) {
   const discountsById = new Map(discounts.map((discount) => [discount.id, discount]));
   const linesById = new Map(lines.map((line) => [line.id, line]));
@@ -37,9 +39,16 @@ export function OrderDiscountsPanel({
             Discounts
           </Typography>
           {order.status === "Draft" ? (
-            <Button size="small" onClick={onApply}>
-              Apply discount
-            </Button>
+            <Stack direction="row" spacing={0.5}>
+              {onSyncAutomatic ? (
+                <Button size="small" color="inherit" onClick={onSyncAutomatic}>
+                  Apply automatic
+                </Button>
+              ) : null}
+              <Button size="small" onClick={onApply}>
+                Apply discount
+              </Button>
+            </Stack>
           ) : null}
         </Stack>
         <Divider />
@@ -68,6 +77,8 @@ export function OrderDiscountsPanel({
                   <Typography variant="caption" color="text.secondary">
                     {discount ? DISCOUNT_SCOPE_LABEL[discount.appliesTo] : "Discount"}
                     {line ? ` · ${line.description}` : ""}
+                    {applied.source ? ` · ${applied.source}` : ""}
+                    {applied.overrideReason ? ` · override: ${applied.overrideReason}` : ""}
                   </Typography>
                 </Stack>
                 <Stack

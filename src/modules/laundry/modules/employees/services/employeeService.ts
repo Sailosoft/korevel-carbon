@@ -1,5 +1,6 @@
 import { laundryDb } from "../../../db/database";
 import type { Employee } from "../../../db/types";
+import { assertPermission } from "../../auth/services/actor";
 import { ID_PREFIX, newId } from "../../../lib/ids";
 import { requiredText } from "../../../lib/validation";
 import { recordOrderEvent } from "../../orders/services/orderEventService";
@@ -11,6 +12,7 @@ function optionalText(value: string): string | null {
 }
 
 export async function saveEmployee(input: EmployeeInput): Promise<Employee> {
+  await assertPermission("employees.manage");
   const name = requiredText(input.name, "Employee name");
   const role = optionalText(input.role);
   const phone = optionalText(input.phone);
@@ -50,16 +52,23 @@ export async function saveEmployee(input: EmployeeInput): Promise<Employee> {
 }
 
 export async function archiveEmployee(id: string): Promise<void> {
+  await assertPermission("employees.manage");
   const affectedOrderIds = await laundryDb.transaction(
     "rw",
     laundryDb.employees,
     laundryDb.orderEmployees,
+    laundryDb.orderLineEmployees,
+    laundryDb.orderLines,
     async () => {
       const employee = await laundryDb.employees.get(id);
       if (!employee || employee.deletedAt !== null) {
         throw new Error("This employee no longer exists.");
       }
       const assignments = await laundryDb.orderEmployees
+        .where("employeeId")
+        .equals(id)
+        .toArray();
+      const lineAssignments = await laundryDb.orderLineEmployees
         .where("employeeId")
         .equals(id)
         .toArray();
@@ -71,7 +80,13 @@ export async function archiveEmployee(id: string): Promise<void> {
         updatedAt: now,
       });
       await laundryDb.orderEmployees.where("employeeId").equals(id).delete();
-      return { orderIds: assignments.map((assignment) => assignment.orderId) };
+      await laundryDb.orderLineEmployees.where("employeeId").equals(id).delete();
+      const orderIds = new Set(assignments.map((assignment) => assignment.orderId));
+      for (const lineAssignment of lineAssignments) {
+        const line = await laundryDb.orderLines.get(lineAssignment.orderLineId);
+        if (line) orderIds.add(line.orderId);
+      }
+      return { orderIds: Array.from(orderIds) };
     },
   );
 

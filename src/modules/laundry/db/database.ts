@@ -1,36 +1,66 @@
 import Dexie, { type EntityTable, type Transaction } from "dexie";
 import { ID_PREFIX, newId } from "../lib/ids";
-import { SCHEMA, SCHEMA_V2, SCHEMA_VERSION } from "./schema";
+import { SCHEMA, SCHEMA_V2, SCHEMA_V3, SCHEMA_VERSION } from "./schema";
 import type {
+  ActivityLog,
+  AppSettings,
   AppliedDiscount,
+  CashDrawerSession,
+  CashMovement,
+  Category,
   Customer,
   CustomerAddress,
   CustomerContact,
+  CustomerPackage,
+  CustomerSubscription,
   Discount,
   DiscountItem,
+  DiscountOverride,
   DiscountService,
   Employee,
+  Expense,
+  Garment,
+  GarmentIssue,
   Item,
+  LoyaltyTransaction,
+  Machine,
+  MachineMaintenanceLog,
   Order,
   OrderEmployee,
   OrderEvent,
   OrderLine,
   OrderLineConsumable,
+  OrderLineEmployee,
+  OrderMachine,
   OrderNote,
   OrderTag,
   OrderLineStatus,
   Payment,
+  PrepaidPackage,
+  PurchaseOrder,
+  PurchaseOrderLine,
   Refund,
+  Role,
   Service,
   ServiceConsumable,
+  StockCount,
+  StockCountLine,
   StockMovement,
+  SubscriptionBilling,
+  SubscriptionPlan,
+  Supplier,
   Tag,
+  User,
 } from "./types";
 
 type LegacyOrder = Order & { notes?: string | null };
 type LegacyOrderLine = Omit<OrderLine, "status"> & {
   status: OrderLineStatus | "Delivered";
 };
+
+function token(): string {
+  return `trk_${crypto.randomUUID().replace(/-/g, "")}`;
+}
 
 async function migrateV2ToV3(tx: Transaction): Promise<void> {
   const ordersTable = tx.table<LegacyOrder, string>("orders");
@@ -122,6 +152,124 @@ async function migrateV2ToV3(tx: Transaction): Promise<void> {
   }
 }
 
+async function migrateV3ToV4(tx: Transaction): Promise<void> {
+  const now = new Date().toISOString();
+
+  const customers = await tx.table<Customer, string>("customers").toArray();
+  for (const row of customers) {
+    await tx.table("customers").put({
+      ...row,
+      email: row.email ?? null,
+      notes: row.notes ?? null,
+      loyaltyPoints: row.loyaltyPoints ?? 0,
+      creditBalance: row.creditBalance ?? 0,
+    });
+  }
+
+  const services = await tx.table<Service, string>("services").toArray();
+  for (const row of services) {
+    await tx.table("services").put({
+      ...row,
+      categoryId: row.categoryId ?? null,
+      cost: row.cost ?? 0,
+    });
+  }
+
+  const items = await tx.table<Item, string>("items").toArray();
+  for (const row of items) {
+    await tx.table("items").put({
+      ...row,
+      categoryId: row.categoryId ?? null,
+      cost: row.cost ?? 0,
+      defaultSupplierId: row.defaultSupplierId ?? null,
+    });
+  }
+
+  const orders = await tx.table<Order, string>("orders").toArray();
+  for (const row of orders) {
+    await tx.table("orders").put({
+      ...row,
+      dueAt: row.dueAt ?? null,
+      estimatedMinutesTotal: row.estimatedMinutesTotal ?? null,
+      trackingToken: row.trackingToken ?? token(),
+      sourceOrderId: row.sourceOrderId ?? null,
+      loyaltyAwardedAt: row.loyaltyAwardedAt ?? null,
+      suppressedAutoDiscountIds: row.suppressedAutoDiscountIds ?? [],
+    });
+  }
+
+  const lines = await tx.table<OrderLine, string>("orderLines").toArray();
+  for (const row of lines) {
+    await tx.table("orderLines").put({
+      ...row,
+      unitCostSnapshot: row.unitCostSnapshot ?? 0,
+      estimatedMinutesSnapshot: row.estimatedMinutesSnapshot ?? null,
+      startedAt: row.startedAt ?? null,
+      readyAt: row.readyAt ?? null,
+      claimedAt: row.claimedAt ?? null,
+      dueAt: row.dueAt ?? null,
+    });
+  }
+
+  const discounts = await tx.table<Discount, string>("discounts").toArray();
+  for (const row of discounts) {
+    await tx.table("discounts").put({
+      ...row,
+      isAutomatic: row.isAutomatic ?? false,
+      stackable: row.stackable ?? true,
+      priority: row.priority ?? 100,
+    });
+  }
+
+  const applied = await tx.table<AppliedDiscount, string>("appliedDiscounts").toArray();
+  for (const row of applied) {
+    await tx.table("appliedDiscounts").put({
+      ...row,
+      source: row.source ?? "Manual",
+      overrideReason: row.overrideReason ?? null,
+    });
+  }
+
+  const payments = await tx.table<Payment, string>("payments").toArray();
+  for (const row of payments) {
+    await tx.table("payments").put({
+      ...row,
+      isDeposit: row.isDeposit ?? false,
+      tenderedAmount: row.tenderedAmount ?? null,
+      changeAmount: row.changeAmount ?? null,
+      voidedAt: row.voidedAt ?? null,
+      voidReason: row.voidReason ?? null,
+      redeemedPoints: row.redeemedPoints ?? null,
+      creditAllocations: row.creditAllocations ?? null,
+    });
+  }
+
+  const movements = await tx.table<StockMovement, string>("stockMovements").toArray();
+  for (const row of movements) {
+    await tx.table("stockMovements").put({
+      ...row,
+      reason: row.reason ?? null,
+      correctionOfMovementId: row.correctionOfMovementId ?? null,
+      unitCost: row.unitCost ?? null,
+    });
+  }
+
+  const events = await tx.table<OrderEvent, string>("orderEvents").toArray();
+  for (const row of events) {
+    if (row.actorName === undefined) {
+      await tx.table("orderEvents").put({
+        ...row,
+        actorId: row.actorId ?? null,
+        actorName: row.actorName ?? "System (pre-upgrade)",
+        orderLineId: row.orderLineId ?? null,
+        metadata: row.metadata ?? null,
+      });
+    }
+  }
+
+  void now;
+}
+
 export class LaundryDB extends Dexie {
   customers!: EntityTable<Customer, "id">;
   customerContacts!: EntityTable<CustomerContact, "id">;
@@ -145,11 +293,38 @@ export class LaundryDB extends Dexie {
   tags!: EntityTable<Tag, "id">;
   orderTags!: EntityTable<OrderTag, "id">;
   orderNotes!: EntityTable<OrderNote, "id">;
+  settings!: EntityTable<AppSettings, "id">;
+  roles!: EntityTable<Role, "id">;
+  users!: EntityTable<User, "id">;
+  activityLog!: EntityTable<ActivityLog, "id">;
+  categories!: EntityTable<Category, "id">;
+  orderLineEmployees!: EntityTable<OrderLineEmployee, "id">;
+  machines!: EntityTable<Machine, "id">;
+  machineMaintenanceLogs!: EntityTable<MachineMaintenanceLog, "id">;
+  orderMachines!: EntityTable<OrderMachine, "id">;
+  garments!: EntityTable<Garment, "id">;
+  garmentIssues!: EntityTable<GarmentIssue, "id">;
+  loyaltyTransactions!: EntityTable<LoyaltyTransaction, "id">;
+  prepaidPackages!: EntityTable<PrepaidPackage, "id">;
+  customerPackages!: EntityTable<CustomerPackage, "id">;
+  subscriptionPlans!: EntityTable<SubscriptionPlan, "id">;
+  customerSubscriptions!: EntityTable<CustomerSubscription, "id">;
+  subscriptionBillings!: EntityTable<SubscriptionBilling, "id">;
+  suppliers!: EntityTable<Supplier, "id">;
+  purchaseOrders!: EntityTable<PurchaseOrder, "id">;
+  purchaseOrderLines!: EntityTable<PurchaseOrderLine, "id">;
+  stockCounts!: EntityTable<StockCount, "id">;
+  stockCountLines!: EntityTable<StockCountLine, "id">;
+  expenses!: EntityTable<Expense, "id">;
+  cashDrawerSessions!: EntityTable<CashDrawerSession, "id">;
+  cashMovements!: EntityTable<CashMovement, "id">;
+  discountOverrides!: EntityTable<DiscountOverride, "id">;
 
   constructor() {
     super("laundry");
     this.version(2).stores(SCHEMA_V2);
-    this.version(SCHEMA_VERSION).stores(SCHEMA).upgrade(migrateV2ToV3);
+    this.version(3).stores(SCHEMA_V3).upgrade(migrateV2ToV3);
+    this.version(SCHEMA_VERSION).stores(SCHEMA).upgrade(migrateV3ToV4);
   }
 }
 

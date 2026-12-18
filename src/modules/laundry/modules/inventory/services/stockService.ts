@@ -8,6 +8,7 @@ import type {
   StockMovementType,
 } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
+import { assertPermission } from "../../auth/services/actor";
 import type {
   AdjustmentInput,
   ReservationLine,
@@ -71,12 +72,15 @@ export function computeReservedMap(source: ReservedSource): Map<string, number> 
 export function buildStockRows(items: Item[], reserved: Map<string, number>): StockRow[] {
   return items.map((item) => {
     const reservedQuantity = reserved.get(item.id) ?? 0;
+    const available = item.stockQuantity - reservedQuantity;
+    const low = item.reorderLevel !== null && available <= item.reorderLevel;
     return {
       item,
       onHand: item.stockQuantity,
       reserved: reservedQuantity,
-      available: item.stockQuantity - reservedQuantity,
-      low: item.reorderLevel !== null && item.stockQuantity <= item.reorderLevel,
+      available,
+      low,
+      suggestedQty: low ? suggestedReorderQuantity(item, available) : 0,
     };
   });
 }
@@ -122,6 +126,7 @@ export async function loadReservedMap(): Promise<Map<string, number>> {
 }
 
 export async function restock(input: RestockInput): Promise<Item> {
+  await assertPermission("inventory.manage");
   if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
     throw new Error("Restock quantity must be greater than zero.");
   }
@@ -152,6 +157,7 @@ export async function restock(input: RestockInput): Promise<Item> {
 }
 
 export async function adjust(input: AdjustmentInput): Promise<{ item: Item; negative: boolean }> {
+  await assertPermission("inventory.manage");
   if (!Number.isFinite(input.quantity) || input.quantity === 0) {
     throw new Error("Adjustment quantity must be a non-zero number.");
   }
@@ -172,20 +178,165 @@ export async function adjust(input: AdjustmentInput): Promise<{ item: Item; nega
       quantity: input.quantity,
       allowNegativeOverride: nextStock < 0,
       note: input.note.trim() === "" ? null : input.note.trim(),
+      reason: input.reason ?? null,
       createdAt: now,
     });
     return { item: updated, negative: nextStock < 0 };
   });
 }
 
+export type ReversalSummary = {
+  count: number;
+  items: { itemId: string; quantity: number }[];
+};
+
+const REVERSAL_TYPE: Partial<Record<StockMovementType, StockMovementType>> = {
+  Sale: "SaleReversal",
+  ServiceConsumption: "ServiceConsumptionReversal",
+};
+
+async function reversedIds(): Promise<Set<string>> {
+  const all = await laundryDb.stockMovements.toArray();
+  return new Set(
+    all
+      .map((movement) => movement.correctionOfMovementId)
+      .filter((id): id is string => typeof id === "string" && id !== ""),
+  );
+}
+
+async function reverseMovementsWithin(
+  movements: StockMovement[],
+  reason: string,
+): Promise<ReversalSummary> {
+  const already = await reversedIds();
+  const now = new Date().toISOString();
+  const restored: { itemId: string; quantity: number }[] = [];
+  let count = 0;
+
+  for (const original of movements) {
+    if (already.has(original.id)) continue;
+    const reversalType = REVERSAL_TYPE[original.type];
+    if (!reversalType) continue;
+    if (original.quantity >= 0) continue;
+    const item = await laundryDb.items.get(original.itemId);
+    if (!item) continue;
+    const quantity = -original.quantity;
+    await laundryDb.items.put({
+      ...item,
+      stockQuantity: item.stockQuantity + quantity,
+      updatedAt: now,
+    });
+    await laundryDb.stockMovements.add({
+      id: newId(ID_PREFIX.stockMovement),
+      itemId: original.itemId,
+      orderId: original.orderId,
+      sourceLineId: original.sourceLineId,
+      type: reversalType,
+      quantity,
+      allowNegativeOverride: false,
+      note: `Reversal of ${original.type.toLowerCase()}`,
+      reason,
+      correctionOfMovementId: original.id,
+      createdAt: now,
+    });
+    already.add(original.id);
+    restored.push({ itemId: original.itemId, quantity });
+    count += 1;
+  }
+  return { count, items: restored };
+}
+
+export async function reverseStockForLineWithin(
+  lineId: string,
+  reason: string,
+): Promise<ReversalSummary> {
+  const movements = await laundryDb.stockMovements
+    .where("sourceLineId")
+    .equals(lineId)
+    .toArray();
+  return reverseMovementsWithin(
+    movements.filter((movement) => movement.type === "Sale" || movement.type === "ServiceConsumption"),
+    reason,
+  );
+}
+
+export async function reverseStockForOrderWithin(
+  orderId: string,
+  reason: string,
+): Promise<ReversalSummary> {
+  const movements = await laundryDb.stockMovements.where("orderId").equals(orderId).toArray();
+  return reverseMovementsWithin(
+    movements.filter((movement) => movement.type === "Sale" || movement.type === "ServiceConsumption"),
+    reason,
+  );
+}
+
+export async function reverseStockForOrder(
+  orderId: string,
+  reason = "Order cancelled",
+): Promise<ReversalSummary> {
+  return laundryDb.transaction(
+    "rw",
+    [laundryDb.items, laundryDb.stockMovements],
+    async () => reverseStockForOrderWithin(orderId, reason),
+  );
+}
+
+export async function reverseStockForLine(
+  lineId: string,
+  reason = "Line cancelled",
+): Promise<ReversalSummary> {
+  return laundryDb.transaction(
+    "rw",
+    [laundryDb.items, laundryDb.stockMovements],
+    async () => reverseStockForLineWithin(lineId, reason),
+  );
+}
+
+export async function wastage(input: AdjustmentInput & { reason: string }): Promise<Item> {
+  await assertPermission("inventory.manage");
+  if (!Number.isFinite(input.quantity) || input.quantity === 0) {
+    throw new Error("Wastage quantity must be non-zero.");
+  }
+  const quantity = -Math.abs(input.quantity);
+  return laundryDb.transaction("rw", laundryDb.items, laundryDb.stockMovements, async () => {
+    const item = await laundryDb.items.get(input.itemId);
+    if (!item || item.deletedAt !== null) throw new Error("This item no longer exists.");
+    const now = new Date().toISOString();
+    const nextStock = item.stockQuantity + quantity;
+    const updated: Item = { ...item, stockQuantity: nextStock, updatedAt: now };
+    await laundryDb.items.put(updated);
+    await laundryDb.stockMovements.add({
+      id: newId(ID_PREFIX.stockMovement),
+      itemId: item.id,
+      type: "Wastage",
+      quantity,
+      allowNegativeOverride: nextStock < 0,
+      note: input.note.trim() === "" ? null : input.note.trim(),
+      reason: input.reason,
+      createdAt: now,
+    });
+    return updated;
+  });
+}
+
+export function suggestedReorderQuantity(item: Item, available: number): number {
+  if (item.reorderLevel === null) return 0;
+  if (available > item.reorderLevel) return 0;
+  return Math.max(1, Math.ceil(item.reorderLevel - available));
+}
+
 async function findExistingMovement(
   sourceLineId: string,
   type: StockMovementType,
 ): Promise<StockMovement | undefined> {
-  return laundryDb.stockMovements
+  const list = await laundryDb.stockMovements
     .where("[sourceLineId+type]")
     .equals([sourceLineId, type])
-    .first();
+    .toArray();
+  if (list.length === 0) return undefined;
+  const reversed = await reversedIds();
+  return list.find((movement) => !reversed.has(movement.id));
 }
 
 export async function completeServiceLine(lineId: string): Promise<void> {
@@ -219,7 +370,12 @@ export async function completeServiceLine(lineId: string): Promise<void> {
       const existing = await findExistingMovement(line.id, "ServiceConsumption");
       if (line.consumptionPostedAt !== null || existing) {
         if (line.status !== "Ready" && line.status !== "Claimed") {
-          await laundryDb.orderLines.put({ ...line, status: "Ready", updatedAt: now });
+          await laundryDb.orderLines.put({
+            ...line,
+            status: "Ready",
+            readyAt: line.readyAt ?? now,
+            updatedAt: now,
+          });
         }
         return;
       }
@@ -241,7 +397,12 @@ export async function completeServiceLine(lineId: string): Promise<void> {
             .toArray();
 
       if (recipe.length === 0) {
-        await laundryDb.orderLines.put({ ...line, status: "Ready", updatedAt: now });
+        await laundryDb.orderLines.put({
+          ...line,
+          status: "Ready",
+          readyAt: line.readyAt ?? now,
+          updatedAt: now,
+        });
         await laundryDb.orders.put({ ...order, updatedAt: now });
         return;
       }
@@ -306,6 +467,7 @@ export async function completeServiceLine(lineId: string): Promise<void> {
       await laundryDb.orderLines.put({
         ...line,
         status: "Ready",
+        readyAt: line.readyAt ?? now,
         consumptionPostedAt: now,
         updatedAt: now,
       });

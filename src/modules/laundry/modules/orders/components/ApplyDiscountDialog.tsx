@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
 import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import type { Discount, Order, OrderLine } from "../../../db/types";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import type { Discount, DiscountSource, Order, OrderLine } from "../../../db/types";
 import { formatMoney } from "../../../lib/money";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
-import { applyDiscount } from "../services/orderTotalsService";
+import { applyDiscount, findDiscountByCode } from "../services/orderTotalsService";
 import { DISCOUNT_SCOPE_LABEL } from "../../discounts/types";
 
 type ApplyDiscountDialogProps = {
@@ -31,6 +34,9 @@ export function ApplyDiscountDialog({
   const notify = useUiStore((state) => state.notify);
   const [discountId, setDiscountId] = useState("");
   const [lineId, setLineId] = useState("");
+  const [code, setCode] = useState("");
+  const [source, setSource] = useState<DiscountSource>("Manual");
+  const [overrideReason, setOverrideReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -40,11 +46,29 @@ export function ApplyDiscountDialog({
     if (open) {
       setDiscountId("");
       setLineId("");
+      setCode("");
+      setSource("Manual");
+      setOverrideReason("");
       setError(null);
     }
   }
 
   const selected = discounts.find((discount) => discount.id === discountId);
+
+  const lookupCode = async () => {
+    setError(null);
+    try {
+      const match = await findDiscountByCode(code);
+      if (!match) throw new Error("No discount matches that code.");
+      const listed = discounts.find((candidate) => candidate.id === match.id);
+      if (!listed) throw new Error("That discount is not active or valid today.");
+      setDiscountId(match.id);
+      setLineId("");
+      setSource("Code");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
 
   const handleApply = async () => {
     if (saving) return;
@@ -55,6 +79,7 @@ export function ApplyDiscountDialog({
         order.id,
         discountId,
         selected?.appliesTo === "OrderLine" ? lineId : undefined,
+        { source, overrideReason },
       );
       const discount = discounts.find((candidate) => candidate.id === discountId);
       notify(`${discount?.code ?? "Discount"} applied.`, "success");
@@ -83,6 +108,25 @@ export function ApplyDiscountDialog({
         </Alert>
       ) : null}
 
+      <Stack direction="row" spacing={1}>
+        <TextField
+          label="Discount code"
+          size="small"
+          fullWidth
+          value={code}
+          onChange={(event) => setCode(event.target.value.toUpperCase())}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void lookupCode();
+            }
+          }}
+        />
+        <Button variant="outlined" onClick={() => void lookupCode()} disabled={code.trim() === ""}>
+          Apply code
+        </Button>
+      </Stack>
+
       <FormControl fullWidth size="small">
         <InputLabel id="apply-discount-label">Discount</InputLabel>
         <Select
@@ -93,6 +137,7 @@ export function ApplyDiscountDialog({
           onChange={(event) => {
             setDiscountId(String(event.target.value));
             setLineId("");
+            setSource("Manual");
           }}
         >
           <MenuItem value="" disabled>
@@ -101,10 +146,21 @@ export function ApplyDiscountDialog({
           {discounts.map((discount) => (
             <MenuItem key={discount.id} value={discount.id}>
               {discount.code} — {discount.name} ({DISCOUNT_SCOPE_LABEL[discount.appliesTo]})
+              {discount.isAutomatic ? " · AUTO" : ""}
+              {discount.stackable === false ? " · non-stackable" : ""}
             </MenuItem>
           ))}
         </Select>
       </FormControl>
+
+      <TextField
+        label="Manual override reason"
+        size="small"
+        fullWidth
+        value={overrideReason}
+        onChange={(event) => setOverrideReason(event.target.value)}
+        helperText="Required when stacking rules conflict (e.g., non-stackable discount or replacing automatic promotion)."
+      />
 
       {selected ? (
         <Alert severity="info">

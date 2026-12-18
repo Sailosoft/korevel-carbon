@@ -155,6 +155,15 @@ export function FulfillmentFilterDialog({
           }
           label="Unassigned only"
         />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={draft.overdueOnly}
+              onChange={(event) => setDraft({ ...draft, overdueOnly: event.target.checked })}
+            />
+          }
+          label="Overdue only"
+        />
       </Stack>
     </FormDialog>
   );

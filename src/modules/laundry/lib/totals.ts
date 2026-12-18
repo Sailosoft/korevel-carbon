@@ -28,6 +28,8 @@ export type OrderFinancials = {
   paidTotal: number;
   refundedTotal: number;
   outstanding: number;
+  authorizedTotal: number;
+  pendingTotal: number;
 };
 
 export function lineNetOf(line: Pick<OrderLine, "unitPriceSnapshot" | "count" | "discountAmount">): number {
@@ -117,14 +119,26 @@ export function computeFinancials(
   refunds: Refund[],
 ): OrderFinancials {
   const paidTotal = payments
-    .filter((payment) => payment.paidAt !== null)
+    .filter(
+      (payment) =>
+        payment.paidAt !== null &&
+        (payment.status === "Paid" ||
+          payment.status === "PartiallyRefunded" ||
+          payment.status === "Refunded"),
+    )
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const authorizedTotal = payments
+    .filter((payment) => payment.status === "Authorized")
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const pendingTotal = payments
+    .filter((payment) => payment.status === "Pending")
     .reduce((sum, payment) => sum + payment.amount, 0);
   const refundedTotal = refunds
     .filter((refund) => refund.status === "Completed")
     .reduce((sum, refund) => sum + refund.amount, 0);
   const outstanding = Math.max(0, order.total - (paidTotal - refundedTotal));
 
-  return { paidTotal, refundedTotal, outstanding };
+  return { paidTotal, refundedTotal, outstanding, authorizedTotal, pendingTotal };
 }
 
 export function isAppliedDiscountStillValid(

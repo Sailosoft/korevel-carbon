@@ -12,6 +12,9 @@ export type DiscountInput = {
   validTo: string;
   usageLimit: number | null;
   isActive: boolean;
+  isAutomatic?: boolean;
+  stackable?: boolean;
+  priority?: number;
   serviceIds: string[];
   itemIds: string[];
 };

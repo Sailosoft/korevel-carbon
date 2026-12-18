@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { Item, Service, ServiceConsumable } from "../../../db/types";
+import type { Category, Item, Service, ServiceConsumable } from "../../../db/types";
 import { sortItemsByName, sortServicesByName } from "../services/catalogStats";
 import type { SelectOption } from "../types";
 
@@ -48,6 +48,22 @@ export function useItem(id: string | null): Item | undefined {
     const item = await laundryDb.items.get(id);
     return item && item.deletedAt === null ? item : undefined;
   }, [id]);
+}
+
+export function useCategories(): Category[] | undefined {
+  return useLiveQuery(async () => {
+    const rows = await laundryDb.categories.toArray();
+    return rows
+      .filter((category) => category.deletedAt === null)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  }, []);
+}
+
+export function useSuppliers() {
+  return useLiveQuery(async () => {
+    const rows = await laundryDb.suppliers.toArray();
+    return rows.filter((supplier) => supplier.deletedAt === null);
+  }, []);
 }
 
 export function useServiceConsumables(): ServiceConsumable[] | undefined {

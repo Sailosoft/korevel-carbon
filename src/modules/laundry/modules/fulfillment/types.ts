@@ -7,6 +7,8 @@ export type FulfillmentRow = {
   customerName: string;
   employees: Employee[];
   tags: Tag[];
+  garmentTotal: number;
+  garmentReady: number;
 };
 
 export type FulfillmentFilters = {
@@ -17,6 +19,7 @@ export type FulfillmentFilters = {
   tagIds: string[];
   date: DateRangeValue;
   unassignedOnly: boolean;
+  overdueOnly: boolean;
 };
 
 export function createDefaultFulfillmentFilters(): FulfillmentFilters {
@@ -28,6 +31,7 @@ export function createDefaultFulfillmentFilters(): FulfillmentFilters {
     tagIds: [],
     date: createDateRange(),
     unassignedOnly: false,
+    overdueOnly: false,
   };
 }
 

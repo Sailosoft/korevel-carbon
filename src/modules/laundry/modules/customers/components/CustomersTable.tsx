@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+import type { Route } from "next";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -26,8 +28,13 @@ type CustomersTableProps = {
   contactsByCustomer: Map<string, CustomerContact[]>;
   addressesByCustomer: Map<string, CustomerAddress[]>;
   loading: boolean;
+  onOpen: (customer: Customer) => void;
   onEdit: (customer: Customer) => void;
   onDelete: (customer: Customer) => void;
+  selectable?: boolean;
+  selectedIds?: string[];
+  onSelectionChange?: (ids: string[]) => void;
+  bulkActions?: (ids: string[], clear: () => void) => ReactNode;
 };
 
 function CustomersEmptyState() {
@@ -54,8 +61,13 @@ export function CustomersTable({
   contactsByCustomer,
   addressesByCustomer,
   loading,
+  onOpen,
   onEdit,
   onDelete,
+  selectable,
+  selectedIds,
+  onSelectionChange,
+  bulkActions,
 }: CustomersTableProps) {
   const columns: GridColDef<Customer>[] = [
     {
@@ -64,9 +76,23 @@ export function CustomersTable({
       flex: 1,
       minWidth: 180,
       renderCell: (params) => (
-        <ClickableCell onClick={() => onEdit(params.row)} title="Open customer">
+        <ClickableCell
+          href={`/modules/laundry/customers/${params.row.id}` as Route}
+          title="Open customer"
+        >
           {params.row.name}
         </ClickableCell>
+      ),
+    },
+    {
+      field: "email",
+      headerName: "Email",
+      width: 190,
+      valueGetter: (_value, row) => row.email ?? "",
+      renderCell: (params) => (
+        <Typography variant="body2" color={params.row.email ? "text.primary" : "text.secondary"} noWrap>
+          {params.row.email || "—"}
+        </Typography>
       ),
     },
     {
@@ -190,6 +216,10 @@ export function CustomersTable({
       emptyState={<CustomersEmptyState />}
       columnVisibility={COLUMN_VISIBILITY}
       height="clamp(360px, calc(100dvh - 320px), 620px)"
+      selectable={selectable}
+      selectedIds={selectedIds}
+      onSelectionChange={onSelectionChange}
+      bulkActions={bulkActions}
       renderMobileCard={(customer) => {
         const main = mainContactOf(contactsByCustomer.get(customer.id));
         const address = primaryAddressOf(addressesByCustomer.get(customer.id));
@@ -197,10 +227,11 @@ export function CustomersTable({
           <MobileRecordCard
             primary={customer.name}
             secondary={main?.contactNumber ?? "No contact number"}
-            onOpen={() => onEdit(customer)}
+            onOpen={() => onOpen(customer)}
             actions={mobileActions(customer)}
             meta={
               <Stack spacing={0.5}>
+                {customer.email ? <MobileField label="Email" value={customer.email} tone="muted" /> : null}
                 <MobileField
                   label="Address"
                   value={address ? addressLabel(address) : "No address"}

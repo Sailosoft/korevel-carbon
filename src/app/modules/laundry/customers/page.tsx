@@ -1,5 +1,10 @@
 import { CustomersPage } from "@/modules/laundry";
+import { RequirePermission } from "@/modules/laundry/shared/components/RequirePermission";
 
 export default function LaundryCustomersPage() {
-  return <CustomersPage />;
+  return (
+    <RequirePermission permission="customers.view">
+      <CustomersPage />
+    </RequirePermission>
+  );
 }

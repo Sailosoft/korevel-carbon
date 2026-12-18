@@ -22,6 +22,7 @@ import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
 import { saveService } from "../services/serviceService";
 import { ITEM_UNIT_LABEL } from "../types";
+import { useCategories } from "../hooks/useCatalog";
 
 type ConsumableForm = {
   itemId: string;
@@ -33,6 +34,8 @@ type FormState = {
   name: string;
   description: string;
   price: string;
+  cost: string;
+  categoryId: string;
   estimatedMinutes: string;
   isActive: boolean;
   consumables: ConsumableForm[];
@@ -45,6 +48,8 @@ function buildForm(service: Service | null, consumables: ServiceConsumable[]): F
       name: service.name,
       description: service.description,
       price: formatMoneyInput(service.value),
+      cost: formatMoneyInput(service.cost ?? 0),
+      categoryId: service.categoryId ?? "",
       estimatedMinutes: service.estimatedMinutes === null ? "" : String(service.estimatedMinutes),
       isActive: service.isActive,
       consumables: consumables.map((consumable) => ({
@@ -58,6 +63,8 @@ function buildForm(service: Service | null, consumables: ServiceConsumable[]): F
     name: "",
     description: "",
     price: "0.00",
+    cost: "0.00",
+    categoryId: "",
     estimatedMinutes: "",
     isActive: true,
     consumables: [],
@@ -80,6 +87,7 @@ export function ServiceDialog({
   onClose,
 }: ServiceDialogProps) {
   const notify = useUiStore((state) => state.notify);
+  const categories = useCategories();
   const [form, setForm] = useState<FormState>(() => buildForm(service, consumables));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -122,6 +130,7 @@ export function ServiceDialog({
     setError(null);
     try {
       const priceMinor = parseMoneyToMinor(form.price, "Service price");
+      const costMinor = parseMoneyToMinor(form.cost.trim() === "" ? "0.00" : form.cost, "Service cost");
       const estimatedMinutes =
         form.estimatedMinutes.trim() === "" ? null : Number(form.estimatedMinutes);
       if (
@@ -146,6 +155,8 @@ export function ServiceDialog({
         name: form.name,
         description: form.description,
         valueMinor: priceMinor,
+        costMinor,
+        categoryId: form.categoryId === "" ? null : form.categoryId,
         estimatedMinutes,
         isActive: form.isActive,
         consumables: parsedConsumables,
@@ -213,6 +224,17 @@ export function ServiceDialog({
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
           <TextField
+            label="Cost (PHP)"
+            size="small"
+            fullWidth
+            value={form.cost}
+            onChange={(event) => setForm((prev) => ({ ...prev, cost: event.target.value }))}
+            helperText="Labor / overhead per unit"
+            slotProps={{ htmlInput: { inputMode: "decimal" } }}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <TextField
             label="Estimated minutes"
             size="small"
             fullWidth
@@ -222,6 +244,24 @@ export function ServiceDialog({
             }
             slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <FormControl fullWidth size="small">
+            <InputLabel id="service-category-label">Category</InputLabel>
+            <Select
+              labelId="service-category-label"
+              label="Category"
+              value={form.categoryId}
+              onChange={(event) => setForm((prev) => ({ ...prev, categoryId: String(event.target.value) }))}
+            >
+              <MenuItem value="">Uncategorized</MenuItem>
+              {(categories ?? [])
+                .filter((category) => category.kind === "Service" || category.kind === "Both")
+                .map((category) => (
+                  <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>
+                ))}
+            </Select>
+          </FormControl>
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
           <FormControlLabel

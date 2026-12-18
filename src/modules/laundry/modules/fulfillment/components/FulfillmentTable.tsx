@@ -7,7 +7,9 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import TuneIcon from "@mui/icons-material/Tune";
 import type { Route } from "next";
 import type { GridColDef } from "@mui/x-data-grid";
+import Chip from "@mui/material/Chip";
 import { formatDateTime } from "../../../lib/format";
+import { isLineOverdue, timeRemainingLabel } from "../../../lib/eta";
 import { ClickableCell } from "../../../shared/components/ClickableCell";
 import { EmptyState } from "../../../shared/components/EmptyState";
 import { GridCell } from "../../../shared/components/GridCell";
@@ -109,7 +111,7 @@ export function FulfillmentTable({
     },
     {
       field: "employees",
-      headerName: "Assigned team",
+      headerName: "Line employees",
       width: 180,
       valueGetter: (_value, row) => row.employees.map((employee) => employee.name).join(", "),
       renderCell: (params) => (
@@ -117,6 +119,30 @@ export function FulfillmentTable({
           <EmployeeChips employees={params.row.employees} max={3} />
         </GridCell>
       ),
+    },
+    {
+      field: "due",
+      headerName: "ETA",
+      width: 155,
+      valueGetter: (_value, row) => timeRemainingLabel(row.line.dueAt) ?? "—",
+      renderCell: (params) => {
+        const overdue = isLineOverdue(params.row.line);
+        const label = timeRemainingLabel(params.row.line.dueAt);
+        return (
+          <GridCell>
+            {label ? (
+              <Chip
+                size="small"
+                variant="outlined"
+                color={overdue ? "error" : "default"}
+                label={label}
+              />
+            ) : (
+              <Typography variant="caption" color="text.secondary">—</Typography>
+            )}
+          </GridCell>
+        );
+      },
     },
     {
       field: "tags",
@@ -153,7 +179,7 @@ export function FulfillmentTable({
         }),
         buildGridAction({
           key: "assign",
-          label: "Assign team",
+          label: "Assign line employees",
           icon: GroupAddOutlinedIcon,
           color: "warning.main",
           onClick: () => onAssign(params.row),
@@ -179,7 +205,7 @@ export function FulfillmentTable({
     },
     {
       key: "assign",
-      label: "Assign team",
+      label: "Assign line employees",
       icon: GroupAddOutlinedIcon,
       color: "warning.main",
       onClick: () => onAssign(row),

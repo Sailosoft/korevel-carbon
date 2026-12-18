@@ -17,6 +17,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { CATALOG_HREF, LAUNDRY_NAV_GROUPS } from "../navigation";
 import { useUiStore } from "../../stores/uiStore";
+import { usePermissions } from "../../modules/auth/hooks/useAuth";
 
 type LaundrySidebarContentProps = {
   collapsed: boolean;
@@ -45,6 +46,11 @@ export function LaundrySidebarContent({
 }: LaundrySidebarContentProps) {
   const pathname = usePathname();
   const toggleSidebarCollapsed = useUiStore((state) => state.toggleSidebarCollapsed);
+  const can = usePermissions();
+  const visibleGroups = LAUNDRY_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.permission || can(item.permission)),
+  })).filter((group) => group.items.length > 0);
 
   const isSelected = (href: string) => {
     if (href === "/modules/laundry") return pathname === href;
@@ -119,7 +125,7 @@ export function LaundrySidebarContent({
         disablePadding
         sx={{ flex: 1, minHeight: 0, overflowY: "auto", pb: 1 }}
       >
-        {LAUNDRY_NAV_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <Fragment key={group.id}>
             {!collapsed && (
               <ListSubheader

@@ -50,7 +50,7 @@ export type LineInput = {
   description?: string;
   unitPriceMinor?: number;
   count: number;
-  taxRate: number;
+  taxRate?: number;
   consumables?: LineConsumableInput[];
 };
 

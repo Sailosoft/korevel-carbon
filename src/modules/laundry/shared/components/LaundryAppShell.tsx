@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import MenuIcon from "@mui/icons-material/Menu";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
@@ -17,18 +18,32 @@ import {
   LaundrySidebarContent,
 } from "./LaundrySidebarContent";
 import { LaundrySnackbar } from "./LaundrySnackbar";
+import { LaundryTopBar } from "./LaundryTopBar";
 
 const SIDEBAR_WIDTH = 260;
 const SIDEBAR_RAIL_WIDTH = 76;
 
 export function LaundryAppShell({ children }: { children: ReactNode }) {
   const theme = useTheme();
+  const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
 
   useEffect(() => {
     void useUiStore.persist.rehydrate();
   }, []);
+
+  if (
+    pathname.startsWith("/modules/laundry/print/") ||
+    pathname.startsWith("/modules/laundry/track/")
+  ) {
+    return (
+      <Box sx={{ minHeight: "100dvh", bgcolor: "white", "@media print": { bgcolor: "white" } }}>
+        {children}
+        <LaundrySnackbar />
+      </Box>
+    );
+  }
 
   return (
     <Box sx={{ display: "flex", minHeight: "100dvh" }}>
@@ -137,6 +152,8 @@ export function LaundryAppShell({ children }: { children: ReactNode }) {
             </Typography>
           </Toolbar>
         </AppBar>
+
+        <LaundryTopBar />
 
         <Container
           maxWidth="xl"

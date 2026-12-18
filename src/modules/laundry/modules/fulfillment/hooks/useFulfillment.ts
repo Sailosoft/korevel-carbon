@@ -1,19 +1,20 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { laundryDb } from "../../../db/database";
-import type { Employee, OrderEmployee, OrderTag, Tag } from "../../../db/types";
+import type { Employee, OrderTag, Tag } from "../../../db/types";
 import type { FulfillmentRow } from "../types";
 
 export function useFulfillmentRows(): FulfillmentRow[] | undefined {
   return useLiveQuery(async () => {
-    const [orders, lines, customers, assignments, employees, tags, orderTags] =
+    const [orders, lines, customers, lineAssignments, employees, tags, orderTags, garments] =
       await Promise.all([
         laundryDb.orders.toArray(),
         laundryDb.orderLines.toArray(),
         laundryDb.customers.toArray(),
-        laundryDb.orderEmployees.toArray(),
+        laundryDb.orderLineEmployees.toArray(),
         laundryDb.employees.toArray(),
         laundryDb.tags.toArray(),
         laundryDb.orderTags.toArray(),
+        laundryDb.garments.toArray(),
       ]);
 
     const activeOrders = orders
@@ -23,21 +24,25 @@ export function useFulfillmentRows(): FulfillmentRow[] | undefined {
     const customersById = new Map(customers.map((customer) => [customer.id, customer]));
     const employeesById = new Map(employees.map((employee) => [employee.id, employee]));
 
-    const employeesByOrder = new Map<string, Employee[]>();
-    for (const assignment of assignments as OrderEmployee[]) {
-      const order = ordersById.get(assignment.orderId);
-      if (!order) continue;
+    const employeesByLine = new Map<string, Employee[]>();
+    for (const assignment of lineAssignments) {
       const employee = employeesById.get(assignment.employeeId);
       if (!employee || employee.deletedAt !== null) continue;
-      const list = employeesByOrder.get(assignment.orderId);
-      if (list) {
-        list.push(employee);
-      } else {
-        employeesByOrder.set(assignment.orderId, [employee]);
-      }
+      const list = employeesByLine.get(assignment.orderLineId);
+      if (list) list.push(employee);
+      else employeesByLine.set(assignment.orderLineId, [employee]);
     }
-    for (const list of employeesByOrder.values()) {
+    for (const list of employeesByLine.values()) {
       list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    const garmentTotals = new Map<string, { total: number; ready: number }>();
+    for (const garment of garments) {
+      if (garment.deletedAt !== null) continue;
+      const entry = garmentTotals.get(garment.orderLineId) ?? { total: 0, ready: 0 };
+      entry.total += 1;
+      if (garment.status === "Ready" || garment.status === "Claimed") entry.ready += 1;
+      garmentTotals.set(garment.orderLineId, entry);
     }
 
     const tagsById = new Map(tags.map((tag) => [tag.id, tag]));
@@ -60,12 +65,15 @@ export function useFulfillmentRows(): FulfillmentRow[] | undefined {
       if (line.status === "Claimed" || line.status === "Cancelled") continue;
       const order = ordersById.get(line.orderId);
       if (!order) continue;
+      const garmentInfo = garmentTotals.get(line.id) ?? { total: 0, ready: 0 };
       rows.push({
         order,
         line,
         customerName: customersById.get(order.customerId)?.name ?? "Unknown customer",
-        employees: employeesByOrder.get(order.id) ?? [],
+        employees: employeesByLine.get(line.id) ?? [],
         tags: tagsByOrder.get(order.id) ?? [],
+        garmentTotal: garmentInfo.total,
+        garmentReady: garmentInfo.ready,
       });
     }
 
@@ -90,15 +98,35 @@ export function useEmployeesByOrder(): Map<string, Employee[]> | undefined {
       const employee = employeesById.get(assignment.employeeId);
       if (!employee || employee.deletedAt !== null) continue;
       const list = grouped.get(assignment.orderId);
-      if (list) {
-        list.push(employee);
-      } else {
-        grouped.set(assignment.orderId, [employee]);
-      }
+      if (list) list.push(employee);
+      else grouped.set(assignment.orderId, [employee]);
     }
     for (const list of grouped.values()) {
       list.sort((a, b) => a.name.localeCompare(b.name));
     }
     return grouped;
   }, []);
+}
+
+export function useLineEmployees(orderId: string | null): Map<string, Employee[]> | undefined {
+  return useLiveQuery(async () => {
+    if (!orderId) return new Map();
+    const [lines, assignments, employees] = await Promise.all([
+      laundryDb.orderLines.where("orderId").equals(orderId).toArray(),
+      laundryDb.orderLineEmployees.toArray(),
+      laundryDb.employees.toArray(),
+    ]);
+    const lineIds = new Set(lines.map((line) => line.id));
+    const employeesById = new Map(employees.map((employee) => [employee.id, employee]));
+    const grouped = new Map<string, Employee[]>();
+    for (const assignment of assignments) {
+      if (!lineIds.has(assignment.orderLineId)) continue;
+      const employee = employeesById.get(assignment.employeeId);
+      if (!employee || employee.deletedAt !== null) continue;
+      const list = grouped.get(assignment.orderLineId);
+      if (list) list.push(employee);
+      else grouped.set(assignment.orderLineId, [employee]);
+    }
+    return grouped;
+  }, [orderId]);
 }

@@ -1,6 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import FormControl from "@mui/material/FormControl";
+import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
@@ -9,7 +13,8 @@ import type { Item, Service } from "../../../db/types";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { PageHeader } from "../../../shared/components/PageHeader";
 import { useUiStore } from "../../../stores/uiStore";
-import { useItems, useServiceConsumables, useServices } from "../hooks/useCatalog";
+import { useCategories, useItems, useServiceConsumables, useServices } from "../hooks/useCatalog";
+import { CategoriesPanel } from "./CategoriesPanel";
 import {
   countConsumablesByService,
   countServiceUsageByItem,
@@ -30,10 +35,12 @@ import { ServicesTable } from "./ServicesTable";
 export function CatalogPage() {
   const services = useServices();
   const items = useItems();
+  const categories = useCategories();
   const consumables = useServiceConsumables();
   const notify = useUiStore((state) => state.notify);
 
   const [tab, setTab] = useState<CatalogTab>("services");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
   const debouncedSearch = useDebouncedValue(search, 200);
@@ -62,14 +69,20 @@ export function CatalogPage() {
   );
 
   const serviceRows = useMemo(
-    () => filterServices(services ?? [], filters),
+    () =>
+      filterServices(services ?? [], filters).filter(
+        (service) => categoryFilter === "" || service.categoryId === categoryFilter,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [services, debouncedSearch, activeOnly],
+    [services, debouncedSearch, activeOnly, categoryFilter],
   );
   const itemRows = useMemo(
-    () => filterItems(items ?? [], filters),
+    () =>
+      filterItems(items ?? [], filters).filter(
+        (item) => categoryFilter === "" || item.categoryId === categoryFilter,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, debouncedSearch, activeOnly],
+    [items, debouncedSearch, activeOnly, categoryFilter],
   );
 
   const handleToggleService = async (service: Service) => {
@@ -134,9 +147,12 @@ export function CatalogPage() {
       >
         <Tab value="services" label="Services" />
         <Tab value="items" label="Items" />
+        <Tab value="categories" label="Categories" />
       </Tabs>
 
-      {tab === "services" ? (
+      {tab === "categories" ? (
+        <CategoriesPanel />
+      ) : tab === "services" ? (
         <>
           <CatalogToolbar
             search={search}
@@ -147,6 +163,22 @@ export function CatalogPage() {
             onActiveOnlyChange={setActiveOnly}
             onAdd={handleAddService}
           />
+          <FormControl size="small" sx={{ minWidth: 220, alignSelf: { xs: "stretch", sm: "flex-start" } }}>
+            <InputLabel id="catalog-service-category-filter">Category</InputLabel>
+            <Select
+              labelId="catalog-service-category-filter"
+              label="Category"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(String(event.target.value))}
+            >
+              <MenuItem value="">All categories</MenuItem>
+              {(categories ?? [])
+                .filter((category) => category.kind === "Service" || category.kind === "Both")
+                .map((category) => (
+                  <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>
+                ))}
+            </Select>
+          </FormControl>
           <ServicesTable
             rows={serviceRows}
             consumableCounts={consumableCounts}
@@ -170,6 +202,22 @@ export function CatalogPage() {
             onActiveOnlyChange={setActiveOnly}
             onAdd={handleAddItem}
           />
+          <FormControl size="small" sx={{ minWidth: 220, alignSelf: { xs: "stretch", sm: "flex-start" } }}>
+            <InputLabel id="catalog-item-category-filter">Category</InputLabel>
+            <Select
+              labelId="catalog-item-category-filter"
+              label="Category"
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(String(event.target.value))}
+            >
+              <MenuItem value="">All categories</MenuItem>
+              {(categories ?? [])
+                .filter((category) => category.kind === "Item" || category.kind === "Both")
+                .map((category) => (
+                  <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>
+                ))}
+            </Select>
+          </FormControl>
           <ItemsTable
             rows={itemRows}
             usageCounts={usageCounts}

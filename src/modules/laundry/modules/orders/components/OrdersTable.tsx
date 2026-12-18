@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
@@ -32,6 +33,10 @@ type OrdersTableProps = {
   onOpen: (row: OrderListRow) => void;
   onHistory: (row: OrderListRow) => void;
   onDelete: (row: OrderListRow) => void;
+  selectable?: boolean;
+  selectedIds?: string[];
+  onSelectionChange?: (ids: string[]) => void;
+  bulkActions?: (ids: string[], clear: () => void) => ReactNode;
 };
 
 function OrdersEmptyState() {
@@ -48,7 +53,17 @@ const COLUMN_VISIBILITY: ResponsiveColumnVisibility = {
   md: { paidTotal: false, createdAt: false },
 };
 
-export function OrdersTable({ rows, loading, onOpen, onHistory, onDelete }: OrdersTableProps) {
+export function OrdersTable({
+  rows,
+  loading,
+  onOpen,
+  onHistory,
+  onDelete,
+  selectable,
+  selectedIds,
+  onSelectionChange,
+  bulkActions,
+}: OrdersTableProps) {
   const columns: GridColDef<OrderListRow>[] = [
     {
       field: "orderNumber",
@@ -217,6 +232,10 @@ export function OrdersTable({ rows, loading, onOpen, onHistory, onDelete }: Orde
       emptyState={<OrdersEmptyState />}
       columnVisibility={COLUMN_VISIBILITY}
       height="clamp(360px, calc(100dvh - 320px), 620px)"
+      selectable={selectable}
+      selectedIds={selectedIds}
+      onSelectionChange={onSelectionChange}
+      bulkActions={bulkActions}
       renderMobileCard={(row) => (
         <MobileRecordCard
           primary={row.order.orderNumber}

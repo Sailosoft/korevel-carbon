@@ -20,7 +20,9 @@ import {
   type FulfillmentFilters,
   type FulfillmentRow,
 } from "../types";
-import { AssignEmployeesDialog } from "./AssignEmployeesDialog";
+import { useUiStore } from "../../../stores/uiStore";
+import { AssignLineEmployeesDialog } from "./AssignLineEmployeesDialog";
+import { FulfillmentBoard } from "./FulfillmentBoard";
 import { FulfillmentFilterDialog } from "./FulfillmentFilterDialog";
 import { FulfillmentTable } from "./FulfillmentTable";
 import { FulfillmentToolbar } from "./FulfillmentToolbar";
@@ -35,6 +37,8 @@ export function FulfillmentPage() {
   const customers = useCustomers();
   const employees = useEmployees();
   const tags = useTags();
+  const viewMode = useUiStore((state) => state.fulfillmentViewMode);
+  const setViewMode = useUiStore((state) => state.setFulfillmentViewMode);
   const [filters, setFilters] = useState<FulfillmentFilters>(createDefaultFulfillmentFilters);
   const debouncedSearch = useDebouncedValue(filters.search, 200);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -56,7 +60,8 @@ export function FulfillmentPage() {
     filters.employeeIds.length +
     filters.tagIds.length +
     (filters.date.preset !== "all" ? 1 : 0) +
-    (filters.unassignedOnly ? 1 : 0);
+    (filters.unassignedOnly ? 1 : 0) +
+    (filters.overdueOnly ? 1 : 0);
 
   const chips = [
     ...filters.statuses.map((status) => ({
@@ -126,6 +131,15 @@ export function FulfillmentPage() {
           },
         ]
       : []),
+    ...(filters.overdueOnly
+      ? [
+          {
+            key: "overdue",
+            label: "Overdue only",
+            onRemove: () => setFilters({ ...filters, overdueOnly: false }),
+          },
+        ]
+      : []),
   ];
 
   const handleOpenOrder = (row: FulfillmentRow) => {
@@ -136,13 +150,15 @@ export function FulfillmentPage() {
     <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Fulfillment"
-        subtitle="Work through confirmed service lines, see the assigned team, and move each task to its next status."
+        subtitle="Kanban queue, line-level assignments, timers and ETAs for confirmed service work."
       />
       <FulfillmentToolbar
         filters={filters}
         activeFilterCount={activeFilterCount}
+        viewMode={viewMode}
         onSearchChange={(search) => setFilters({ ...filters, search })}
         onOpenFilters={() => setFilterOpen(true)}
+        onViewModeChange={setViewMode}
       />
       <ActiveFilterChips
         chips={chips}
@@ -150,13 +166,21 @@ export function FulfillmentPage() {
           setFilters({ ...createDefaultFulfillmentFilters(), search: filters.search })
         }
       />
-      <FulfillmentTable
-        rows={filtered}
-        loading={rows === undefined}
-        onSetStatus={(row) => setStatusLine(row.line)}
-        onAssign={setAssignTarget}
-        onOpenOrder={handleOpenOrder}
-      />
+      {viewMode === "board" ? (
+        <FulfillmentBoard
+          rows={filtered}
+          onAssign={setAssignTarget}
+          onOpenOrder={handleOpenOrder}
+        />
+      ) : (
+        <FulfillmentTable
+          rows={filtered}
+          loading={rows === undefined}
+          onSetStatus={(row) => setStatusLine(row.line)}
+          onAssign={setAssignTarget}
+          onOpenOrder={handleOpenOrder}
+        />
+      )}
       <Typography variant="body2" color="text.secondary">
         {filtered.length} of {rows?.length ?? 0} service line(s) shown
         {orderFilter !== null ? " · filtered to one order" : ""}
@@ -172,9 +196,10 @@ export function FulfillmentPage() {
         line={statusLine}
         onClose={() => setStatusLine(null)}
       />
-      <AssignEmployeesDialog
+      <AssignLineEmployeesDialog
         open={assignTarget !== null}
-        orderId={assignTarget?.order.id ?? null}
+        lineId={assignTarget?.line.id ?? null}
+        lineLabel={assignTarget?.line.description}
         currentEmployeeIds={(assignTarget?.employees ?? []).map((employee) => employee.id)}
         onClose={() => setAssignTarget(null)}
       />

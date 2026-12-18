@@ -5,6 +5,10 @@ export type PaymentInput = {
   method: PaymentMethod;
   amountMinor: number;
   transactionReference: string;
+  status?: "Paid" | "Authorized" | "Pending";
+  isDeposit?: boolean;
+  tenderedAmountMinor?: number;
+  pointsToRedeem?: number;
 };
 
 export type RefundInput = {
@@ -26,6 +30,8 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = [
   "Card",
   "BankTransfer",
   "EWallet",
+  "StoreCredit",
+  "Loyalty",
 ];
 
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
@@ -33,6 +39,8 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   Card: "Card",
   BankTransfer: "Bank transfer",
   EWallet: "E-wallet",
+  StoreCredit: "Store credit",
+  Loyalty: "Loyalty points",
 };
 
 export const PAYMENT_METHOD_OPTIONS = PAYMENT_METHODS.map((method) => ({
@@ -47,4 +55,5 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   Failed: "Failed",
   PartiallyRefunded: "Partially refunded",
   Refunded: "Refunded",
+  Voided: "Voided",
 };

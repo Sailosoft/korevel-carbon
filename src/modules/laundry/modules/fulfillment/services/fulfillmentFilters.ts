@@ -1,4 +1,5 @@
 import { isWithinDateRange, resolveDateRange } from "../../../lib/dateRange";
+import { isLineOverdue } from "../../../lib/eta";
 import type { FulfillmentFilters, FulfillmentRow } from "../types";
 
 export function filterFulfillmentRows(
@@ -29,6 +30,7 @@ export function filterFulfillmentRows(
     }
     if (!isWithinDateRange(row.order.createdAt, range)) return false;
     if (filters.unassignedOnly && row.employees.length > 0) return false;
+    if (filters.overdueOnly && !isLineOverdue(row.line)) return false;
 
     if (needle === "") return true;
     return [row.order.orderNumber, row.customerName, row.line.description].some((value) =>

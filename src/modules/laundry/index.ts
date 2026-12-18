@@ -1,5 +1,15 @@
 export { DashboardPage } from "./modules/dashboard";
 export { CustomersPage } from "./modules/customers";
+export { CustomerDetailPage } from "./modules/customers/components/CustomerDetailPage";
+export { SettingsPage } from "./modules/settings/components/SettingsPage";
+export { UsersPage } from "./modules/auth/components/UsersPage";
+export { ActivityPage } from "./modules/audit/components/ActivityPage";
+export { ReportsPage } from "./modules/reports/components/ReportsPage";
+export { ExpensesPage } from "./modules/finance/components/ExpensesPage";
+export { CashDrawerPage } from "./modules/finance/components/CashDrawerPage";
+export { LoyaltyPage } from "./modules/loyalty/components/LoyaltyPage";
+export { MachinesPage } from "./modules/machines/components/MachinesPage";
+export { TrashPage } from "./modules/trash/components/TrashPage";
 export { CatalogPage } from "./modules/catalog";
 export { InventoryPage } from "./modules/inventory";
 export { DiscountsPage } from "./modules/discounts";
@@ -48,4 +58,20 @@ export type {
   StockMovement,
   StockMovementType,
   Tag,
+  AppSettings,
+  PermissionKey,
+  Role,
+  User,
+  Category,
+  Machine,
+  Garment,
+  GarmentIssue,
+  PrepaidPackage,
+  CustomerPackage,
+  SubscriptionPlan,
+  CustomerSubscription,
+  Supplier,
+  PurchaseOrder,
+  Expense,
+  CashDrawerSession,
 } from "./db/types";

@@ -3,6 +3,7 @@ import type { Item, Service, ServiceConsumable } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { CURRENCY } from "../../../lib/money";
 import { normalizeSku, requiredText } from "../../../lib/validation";
+import { assertPermission } from "../../auth/services/actor";
 import type { ConsumableInput, ServiceInput } from "../types";
 
 async function findServiceSkuOwner(skuKey: string, excludeId?: string): Promise<Service | undefined> {
@@ -30,6 +31,7 @@ function normalizeConsumables(input: ConsumableInput[]): ConsumableInput[] {
 }
 
 export async function saveService(input: ServiceInput): Promise<Service> {
+  await assertPermission("catalog.manage");
   const name = requiredText(input.name, "Service name");
   const description = input.description.trim();
   const sku = input.sku.trim();
@@ -37,6 +39,9 @@ export async function saveService(input: ServiceInput): Promise<Service> {
 
   if (input.valueMinor < 0) {
     throw new Error("Service price must be zero or greater.");
+  }
+  if (input.costMinor !== undefined && (!Number.isFinite(input.costMinor) || input.costMinor < 0)) {
+    throw new Error("Service cost must be zero or greater.");
   }
   if (
     input.estimatedMinutes !== null &&
@@ -95,6 +100,8 @@ export async function saveService(input: ServiceInput): Promise<Service> {
           description,
           value: Math.round(input.valueMinor),
           currency: CURRENCY,
+          categoryId: input.categoryId ?? null,
+          cost: Math.round(input.costMinor ?? 0),
           estimatedMinutes: input.estimatedMinutes,
           isActive: input.isActive,
           updatedAt: now,
@@ -115,6 +122,8 @@ export async function saveService(input: ServiceInput): Promise<Service> {
           description,
           value: Math.round(input.valueMinor),
           currency: CURRENCY,
+          categoryId: input.categoryId ?? null,
+          cost: Math.round(input.costMinor ?? 0),
           estimatedMinutes: input.estimatedMinutes,
           isActive: input.isActive,
           createdAt: now,
@@ -146,6 +155,7 @@ export async function saveService(input: ServiceInput): Promise<Service> {
 }
 
 export async function setServiceActive(id: string, isActive: boolean): Promise<void> {
+  await assertPermission("catalog.manage");
   await laundryDb.transaction("rw", laundryDb.services, async () => {
     const service = await laundryDb.services.get(id);
     if (!service || service.deletedAt !== null) {
@@ -156,6 +166,7 @@ export async function setServiceActive(id: string, isActive: boolean): Promise<v
 }
 
 export async function archiveService(id: string): Promise<Service> {
+  await assertPermission("catalog.manage");
   return laundryDb.transaction("rw", laundryDb.services, async () => {
     const service = await laundryDb.services.get(id);
     if (!service || service.deletedAt !== null) {

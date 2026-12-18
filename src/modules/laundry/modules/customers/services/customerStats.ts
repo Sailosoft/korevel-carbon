@@ -15,9 +15,69 @@ export function filterCustomers(
 
   return customers.filter((customer) => {
     if (customer.name.toLowerCase().includes(needle)) return true;
+    if ((customer.email ?? "").toLowerCase().includes(needle)) return true;
+    if ((customer.notes ?? "").toLowerCase().includes(needle)) return true;
     const contacts = contactsByCustomer.get(customer.id) ?? [];
     return contacts.some((contact) => contact.contactNumber.toLowerCase().includes(needle));
   });
+}
+
+export type CustomerSummary = {
+  customerId: string;
+  lifetimeValue: number;
+  outstanding: number;
+  orderCount: number;
+  lastOrderAt: string | null;
+};
+
+export function computeCustomerSummaries(
+  customers: Customer[],
+  orders: import("../../../db/types").Order[],
+  payments: import("../../../db/types").Payment[],
+  refunds: import("../../../db/types").Refund[],
+): Map<string, CustomerSummary> {
+  const result = new Map<string, CustomerSummary>();
+  for (const customer of customers) {
+    result.set(customer.id, {
+      customerId: customer.id,
+      lifetimeValue: 0,
+      outstanding: 0,
+      orderCount: 0,
+      lastOrderAt: null,
+    });
+  }
+  for (const order of orders) {
+    if (order.deletedAt !== null) continue;
+    const summary = result.get(order.customerId);
+    if (!summary) continue;
+    if (order.status !== "Draft" && order.status !== "Cancelled") {
+      summary.orderCount += 1;
+      if (!summary.lastOrderAt || order.createdAt > summary.lastOrderAt) {
+        summary.lastOrderAt = order.createdAt;
+      }
+      const orderRefunds = refunds
+        .filter((refund) => refund.orderId === order.id && refund.status === "Completed")
+        .reduce((sum, refund) => sum + refund.amount, 0);
+      summary.lifetimeValue += Math.max(0, order.total - orderRefunds);
+      if (order.status === "Pending" || order.status === "Confirmed" || order.status === "Fulfilled") {
+        const orderPayments = payments.filter((payment) => payment.orderId === order.id);
+        const paid = orderPayments
+          .filter(
+            (payment) =>
+              payment.paidAt !== null &&
+              (payment.status === "Paid" ||
+                payment.status === "PartiallyRefunded" ||
+                payment.status === "Refunded"),
+          )
+          .reduce((sum, payment) => sum + payment.amount, 0);
+        const refunded = refunds
+          .filter((refund) => refund.orderId === order.id && refund.status === "Completed")
+          .reduce((sum, refund) => sum + refund.amount, 0);
+        summary.outstanding += Math.max(0, order.total - (paid - refunded));
+      }
+    }
+  }
+  return result;
 }
 
 export function groupContactsByCustomer(

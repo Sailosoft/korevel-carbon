@@ -1,6 +1,6 @@
 import type { ItemUnit, ServiceConsumable } from "../../db/types";
 
-export type CatalogTab = "services" | "items";
+export type CatalogTab = "services" | "items" | "categories";
 
 export type ConsumableInput = {
   itemId: string;
@@ -13,6 +13,8 @@ export type ServiceInput = {
   name: string;
   description: string;
   valueMinor: number;
+  costMinor?: number;
+  categoryId?: string | null;
   estimatedMinutes: number | null;
   isActive: boolean;
   consumables: ConsumableInput[];
@@ -25,6 +27,9 @@ export type ItemInput = {
   description: string;
   unit: ItemUnit;
   valueMinor: number;
+  costMinor?: number;
+  categoryId?: string | null;
+  defaultSupplierId?: string | null;
   initialStock: number;
   reorderLevel: number | null;
   isActive: boolean;

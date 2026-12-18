@@ -21,6 +21,31 @@ export const ID_PREFIX = {
   tag: "tag",
   orderTag: "otg",
   orderNote: "onote",
+  role: "rol",
+  user: "usr",
+  activity: "act",
+  category: "cat",
+  lineEmployee: "ole",
+  machine: "mac",
+  machineLog: "mlg",
+  orderMachine: "omc",
+  garment: "gmt",
+  garmentIssue: "gis",
+  loyalty: "lty",
+  package: "pkg",
+  customerPackage: "cpk",
+  subscriptionPlan: "sbp",
+  customerSubscription: "sub",
+  subscriptionBilling: "sbl",
+  supplier: "sup",
+  purchaseOrder: "pur",
+  purchaseOrderLine: "pol",
+  stockCount: "stc",
+  stockCountLine: "scl",
+  expense: "exp",
+  drawerSession: "cds",
+  cashMovement: "csh",
+  discountOverride: "dov",
 } as const;
 
 export function newId(prefix: string): string {
@@ -35,6 +60,6 @@ export function buildOrderNumber(date: Date, sequence: number): string {
 }
 
 export function orderNumberSequence(orderNumber: string): number {
-  const match = /-(\d{4})$/.exec(orderNumber);
+  const match = /(\d+)$/.exec(orderNumber);
   return match ? Number(match[1]) : 0;
 }

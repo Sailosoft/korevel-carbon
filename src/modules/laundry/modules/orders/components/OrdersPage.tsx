@@ -3,17 +3,23 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
+import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { downloadCsv, moneyValue } from "../../../lib/csv";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { DATE_PRESET_LABEL } from "../../../lib/dateRange";
 import { ActiveFilterChips } from "../../../shared/components/ActiveFilterChips";
+import { ConfirmDialog } from "../../../shared/components/ConfirmDialog";
 import { PageHeader } from "../../../shared/components/PageHeader";
+import { useUiStore } from "../../../stores/uiStore";
+import { usePermission } from "../../auth/hooks/useAuth";
 import { useCustomers } from "../../customers/hooks/useCustomers";
 import { useEmployees } from "../../employees/hooks/useEmployees";
 import { TagManagerDialog } from "../../tags/components/TagManagerDialog";
 import { useTags } from "../../tags/hooks/useTags";
 import { useOrderListRows } from "../hooks/useOrders";
+import { cancelOrder, deleteOrder } from "../services/orderService";
 import { filterOrderListRows } from "../services/orderFilters";
 import {
   createDefaultOrderFilters,
@@ -44,6 +50,12 @@ export function OrdersPage() {
   const debouncedSearch = useDebouncedValue(filters.search, 200);
   const [filterOpen, setFilterOpen] = useState(false);
   const [tagManagerOpen, setTagManagerOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkCancelOpen, setBulkCancelOpen] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const notify = useUiStore((state) => state.notify);
+  const canCancel = usePermission("orders.cancel");
+  const canManage = usePermission("orders.manage");
 
   const [newOpen, setNewOpen] = useState(false);
   const [deleting, setDeleting] = useState<OrderListRow | null>(null);
@@ -169,6 +181,47 @@ export function OrdersPage() {
         onOpen={handleOpen}
         onHistory={setHistoryRow}
         onDelete={setDeleting}
+        selectable
+        selectedIds={selectedIds}
+        onSelectionChange={setSelectedIds}
+        bulkActions={(ids, clear) => (
+          <>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                const selectedRows = filtered.filter((row) => ids.includes(row.order.id));
+                downloadCsv(
+                  "orders-selected",
+                  ["Order", "Customer", "Status", "Total (PHP)", "Paid (PHP)", "Outstanding (PHP)", "Created"],
+                  selectedRows.map((row) => [
+                    row.order.orderNumber,
+                    row.customerName,
+                    row.order.status,
+                    moneyValue(row.order.total),
+                    moneyValue(row.paidTotal),
+                    moneyValue(row.outstanding),
+                    row.order.createdAt,
+                  ]),
+                );
+                notify(`${selectedRows.length} order(s) exported.`, "success");
+              }}
+            >
+              Export CSV
+            </Button>
+            {canCancel ? (
+              <Button size="small" color="warning" variant="outlined" onClick={() => setBulkCancelOpen(true)} disabled={ids.length === 0}>
+                Cancel selected
+              </Button>
+            ) : null}
+            {canManage ? (
+              <Button size="small" color="error" variant="outlined" onClick={() => setBulkDeleteOpen(true)} disabled={ids.length === 0}>
+                Delete selected
+              </Button>
+            ) : null}
+            <Button size="small" onClick={clear}>Clear selection</Button>
+          </>
+        )}
       />
       <Typography variant="body2" color="text.secondary">
         {filtered.length} of {rows?.length ?? 0} orders shown
@@ -191,6 +244,49 @@ export function OrdersPage() {
         orderId={historyRow?.order.id ?? null}
         orderNumber={historyRow?.order.orderNumber ?? ""}
         onClose={() => setHistoryRow(null)}
+      />
+      <ConfirmDialog
+        open={bulkCancelOpen}
+        onClose={() => setBulkCancelOpen(false)}
+        title="Cancel selected orders"
+        description={`Cancel ${selectedIds.length} selected order(s)? Eligible Draft, Pending and Confirmed orders will reverse posted stock and release discounts.`}
+        confirmLabel="Cancel eligible orders"
+        onConfirm={async () => {
+          let succeeded = 0;
+          const skipped: string[] = [];
+          for (const id of selectedIds) {
+            try {
+              await cancelOrder(id);
+              succeeded += 1;
+            } catch (cause) {
+              const row = rows?.find((candidate) => candidate.order.id === id);
+              skipped.push(`${row?.order.orderNumber ?? id} (${cause instanceof Error ? cause.message : "failed"})`);
+            }
+          }
+          notify(`${succeeded} cancelled${skipped.length > 0 ? `; ${skipped.length} skipped: ${skipped.slice(0, 2).join("; ")}` : ""}.`, skipped.length > 0 ? "warning" : "success");
+          setSelectedIds([]);
+        }}
+      />
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        title="Delete selected orders"
+        description={`Move ${selectedIds.length} selected order(s) to Trash? Only Draft or Cancelled orders can be deleted.`}
+        confirmLabel="Delete eligible orders"
+        onConfirm={async () => {
+          let succeeded = 0;
+          let skipped = 0;
+          for (const id of selectedIds) {
+            try {
+              await deleteOrder(id);
+              succeeded += 1;
+            } catch {
+              skipped += 1;
+            }
+          }
+          notify(`${succeeded} deleted${skipped > 0 ? `; ${skipped} skipped (not Draft/Cancelled)` : ""}.`, skipped > 0 ? "warning" : "success");
+          setSelectedIds([]);
+        }}
       />
     </Stack>
   );

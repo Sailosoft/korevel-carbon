@@ -1,4 +1,5 @@
 import { laundryDb } from "../../../db/database";
+import { assertPermission } from "../../auth/services/actor";
 import type { Customer, CustomerAddress, CustomerContact } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { requiredText } from "../../../lib/validation";
@@ -76,7 +77,13 @@ function normalizeAddresses(input: CustomerInput): NormalizedAddress[] {
 }
 
 export async function saveCustomer(input: CustomerInput): Promise<Customer> {
+  await assertPermission("customers.manage");
   const name = requiredText(input.name, "Customer name");
+  const email = (input.email ?? "").trim();
+  if (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Enter a valid email address.");
+  }
+  const notes = (input.notes ?? "").trim();
   const contacts = normalizeContacts(input);
   const addresses = normalizeAddresses(input);
 
@@ -157,7 +164,13 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
           await laundryDb.customerAddresses.bulkPut(updatedAddresses);
         }
 
-        const updated: Customer = { ...existing, name, updatedAt: now };
+        const updated: Customer = {
+          ...existing,
+          name,
+          email: email === "" ? null : email,
+          notes: notes === "" ? null : notes,
+          updatedAt: now,
+        };
         await laundryDb.customers.put(updated);
         return updated;
       }
@@ -165,6 +178,10 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
       const created: Customer = {
         id: newId(ID_PREFIX.customer),
         name,
+        email: email === "" ? null : email,
+        notes: notes === "" ? null : notes,
+        loyaltyPoints: 0,
+        creditBalance: 0,
         createdAt: now,
         updatedAt: now,
         deletedAt: null,
@@ -209,6 +226,7 @@ export async function saveCustomer(input: CustomerInput): Promise<Customer> {
 }
 
 export async function deleteCustomer(id: string): Promise<void> {
+  await assertPermission("customers.manage");
   await laundryDb.transaction("rw", laundryDb.customers, async () => {
     const customer = await laundryDb.customers.get(id);
     if (!customer || customer.deletedAt !== null) {

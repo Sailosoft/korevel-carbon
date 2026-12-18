@@ -31,6 +31,7 @@ const STATUS_TONE: Record<PaymentStatus, StatusTone> = {
   Failed: "error",
   PartiallyRefunded: "warning",
   Refunded: "neutral",
+  Voided: "neutral",
 };
 
 type PaymentLedgerTableProps = {

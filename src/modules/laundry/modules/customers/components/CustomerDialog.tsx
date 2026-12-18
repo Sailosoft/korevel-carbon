@@ -39,6 +39,8 @@ type AddressForm = {
 
 type FormState = {
   name: string;
+  email: string;
+  notes: string;
   contacts: ContactForm[];
   addresses: AddressForm[];
 };
@@ -51,6 +53,8 @@ function buildForm(
   if (customer) {
     return {
       name: customer.name,
+      email: customer.email ?? "",
+      notes: customer.notes ?? "",
       contacts: contacts.map((contact) => ({
         id: contact.id,
         contactNumber: contact.contactNumber,
@@ -69,7 +73,7 @@ function buildForm(
       })),
     };
   }
-  return { name: "", contacts: [], addresses: [] };
+  return { name: "", email: "", notes: "", contacts: [], addresses: [] };
 }
 
 type CustomerDialogProps = {
@@ -197,6 +201,8 @@ export function CustomerDialog({
       const saved = await saveCustomer({
         id: customer?.id,
         name: form.name,
+        email: form.email,
+        notes: form.notes,
         contacts: form.contacts.map((contact) => ({
           id: contact.id,
           contactNumber: contact.contactNumber,
@@ -251,6 +257,28 @@ export function CustomerDialog({
         value={form.name}
         onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
       />
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label="Email (optional)"
+            size="small"
+            type="email"
+            fullWidth
+            value={form.email}
+            onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            label="Profile notes"
+            size="small"
+            fullWidth
+            value={form.notes}
+            onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))}
+            helperText="Preferences, handling instructions, etc."
+          />
+        </Grid>
+      </Grid>
 
       <Stack spacing={1}>
         <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>

@@ -4,10 +4,12 @@ import { ID_PREFIX, newId } from "../../../lib/ids";
 import { CURRENCY } from "../../../lib/money";
 import { computeLineTotals } from "../../../lib/totals";
 import { assertPercentage, assertPositiveCount } from "../../../lib/validation";
-import { completeServiceLine } from "../../inventory/services/stockService";
+import { completeServiceLine, reverseStockForLineWithin } from "../../inventory/services/stockService";
+import { getSettings } from "../../settings/services/settingsService";
+import { assertPermission } from "../../auth/services/actor";
 import type { LineInput, LineUpdateInput } from "../types";
 import { recordOrderEvent } from "./orderEventService";
-import { recalculateOrderWithin } from "./orderTotalsService";
+import { recalculateOrderWithin, syncAutomaticDiscounts } from "./orderTotalsService";
 
 const LINE_ORDER: OrderLineStatus[] = ["Received", "InProgress", "Ready", "Claimed"];
 
@@ -60,6 +62,7 @@ async function loadDraftOrder(orderId: string): Promise<Order> {
 }
 
 export async function addLine(orderId: string, input: LineInput): Promise<OrderLine> {
+  await assertPermission("orders.manage");
   const created = await laundryDb.transaction(
     "rw",
     [
@@ -77,7 +80,11 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
     async () => {
       const order = await loadDraftOrder(orderId);
       const count = assertPositiveCount(input.count, "Count");
-      const taxRate = assertPercentage(input.taxRate, "Tax rate");
+      const settings = await getSettings();
+      const taxRate =
+        input.taxRate === undefined
+          ? settings.defaultTaxRate
+          : assertPercentage(input.taxRate, "Tax rate");
       const now = new Date().toISOString();
 
       const base = {
@@ -88,6 +95,12 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
         taxRate,
         taxAmount: 0,
         lineTotal: 0,
+        unitCostSnapshot: 0,
+        estimatedMinutesSnapshot: null,
+        startedAt: null,
+        readyAt: null,
+        claimedAt: null,
+        dueAt: null,
         currency: CURRENCY,
         status: "Received" as OrderLineStatus,
         consumptionPostedAt: null,
@@ -118,11 +131,13 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
         } else {
           recipeRows = normalizeConsumables(input.consumables);
         }
+        let recipeCost = 0;
         for (const row of recipeRows) {
           const item = await laundryDb.items.get(row.itemId);
           if (!item || item.deletedAt !== null) {
             throw new Error("A consumed item for this service no longer exists.");
           }
+          recipeCost += row.quantity * (item.cost ?? 0);
         }
         line = {
           ...base,
@@ -130,6 +145,7 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
           serviceId: service.id,
           description: service.name,
           unitPriceSnapshot: service.value,
+          unitCostSnapshot: (service.cost ?? 0) + recipeCost,
           consumablesSnapshotAt: now,
         };
       } else if (input.lineType === "Item") {
@@ -149,6 +165,7 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
           itemId: item.id,
           description: item.name,
           unitPriceSnapshot: item.value,
+          unitCostSnapshot: item.cost ?? 0,
         };
       } else {
         const description = (input.description ?? "").trim();
@@ -197,11 +214,19 @@ export async function addLine(orderId: string, input: LineInput): Promise<OrderL
     },
   );
 
-  await recordOrderEvent(orderId, "LineAdded", `${created.description} added.`);
+  await recordOrderEvent(orderId, "LineAdded", `${created.description} added.`, {
+    orderLineId: created.id,
+  });
+  try {
+    await syncAutomaticDiscounts(orderId);
+  } catch (cause) {
+    console.warn("Automatic discount sync failed", cause);
+  }
   return created;
 }
 
 export async function updateLine(lineId: string, input: LineUpdateInput): Promise<OrderLine> {
+  await assertPermission("orders.manage");
   const updated = await laundryDb.transaction(
     "rw",
     [
@@ -243,7 +268,14 @@ export async function updateLine(lineId: string, input: LineUpdateInput): Promis
     },
   );
 
-  await recordOrderEvent(updated.orderId, "LineUpdated", `${updated.description} updated.`);
+  await recordOrderEvent(updated.orderId, "LineUpdated", `${updated.description} updated.`, {
+    orderLineId: updated.id,
+  });
+  try {
+    await syncAutomaticDiscounts(updated.orderId);
+  } catch (cause) {
+    console.warn("Automatic discount sync failed", cause);
+  }
   return updated;
 }
 
@@ -331,6 +363,7 @@ export async function updateLineConsumables(
 }
 
 export async function removeLine(lineId: string): Promise<void> {
+  await assertPermission("orders.manage");
   const peek = await laundryDb.orderLines.get(lineId);
   await laundryDb.transaction(
     "rw",
@@ -350,19 +383,27 @@ export async function removeLine(lineId: string): Promise<void> {
       }
       await loadDraftOrder(line.orderId);
 
-      await laundryDb.orderLines.delete(lineId);
+      const now = new Date().toISOString();
+      await laundryDb.orderLines.put({ ...line, deletedAt: now, updatedAt: now });
       await laundryDb.appliedDiscounts.where("orderLineId").equals(lineId).delete();
-      await laundryDb.orderLineConsumables.where("orderLineId").equals(lineId).delete();
       await recalculateOrderWithin(line.orderId);
     },
   );
 
   if (peek) {
-    await recordOrderEvent(peek.orderId, "LineRemoved", `${peek.description} removed.`);
+    await recordOrderEvent(peek.orderId, "LineRemoved", `${peek.description} removed.`, {
+      orderLineId: peek.id,
+    });
+    try {
+      await syncAutomaticDiscounts(peek.orderId);
+    } catch (cause) {
+      console.warn("Automatic discount sync failed", cause);
+    }
   }
 }
 
 export async function transitionLine(lineId: string, target: OrderLineStatus): Promise<void> {
+  await assertPermission("fulfillment.manage");
   const peek = await laundryDb.orderLines.get(lineId);
   if (!peek || peek.deletedAt !== null) {
     throw new Error("This line no longer exists.");
@@ -377,6 +418,67 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
       peek.orderId,
       "LineStatusChanged",
       `${peek.description} moved to Ready.`,
+      { orderLineId: peek.id },
+    );
+    try {
+      const { syncGarmentsForLine } = await import("../../garments/services/garmentService");
+      await syncGarmentsForLine(lineId, "Ready");
+    } catch (cause) {
+      console.warn("Garment sync failed", cause);
+    }
+    return;
+  }
+
+  if (target === "Cancelled") {
+    const result = await laundryDb.transaction(
+      "rw",
+      [
+        laundryDb.orders,
+        laundryDb.orderLines,
+        laundryDb.items,
+        laundryDb.stockMovements,
+        laundryDb.appliedDiscounts,
+        laundryDb.discounts,
+        laundryDb.discountServices,
+        laundryDb.discountItems,
+        laundryDb.orderLineConsumables,
+      ],
+      async () => {
+        const line = await laundryDb.orderLines.get(lineId);
+        if (!line || line.deletedAt !== null) throw new Error("This line no longer exists.");
+        const order = await laundryDb.orders.get(line.orderId);
+        if (!order || order.deletedAt !== null) throw new Error("This order no longer exists.");
+        if (order.status !== "Confirmed") {
+          throw new Error("Line progress is only available on confirmed orders.");
+        }
+        assertTransition(line.lineType, line.status, target);
+        const now = new Date().toISOString();
+        const reversal = await reverseStockForLineWithin(line.id, "Line cancelled");
+        await laundryDb.orderLines.put({ ...line, status: "Cancelled", updatedAt: now });
+        const removed = await laundryDb.appliedDiscounts
+          .where("orderLineId")
+          .equals(line.id)
+          .toArray();
+        for (const application of removed) {
+          const discount = await laundryDb.discounts.get(application.discountId);
+          if (discount) {
+            await laundryDb.discounts.put({
+              ...discount,
+              usedCount: Math.max(0, discount.usedCount - 1),
+              updatedAt: now,
+            });
+          }
+          await laundryDb.appliedDiscounts.delete(application.id);
+        }
+        await recalculateOrderWithin(order.id);
+        return { orderId: order.id, restored: reversal.count };
+      },
+    );
+    await recordOrderEvent(
+      result.orderId,
+      "LineStatusChanged",
+      `${peek.description} cancelled.${result.restored > 0 ? ` Restored ${result.restored} stock movement(s).` : ""}`,
+      { orderLineId: peek.id },
     );
     return;
   }
@@ -394,11 +496,17 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
       throw new Error("Line progress is only available on confirmed orders.");
     }
     assertTransition(line.lineType, line.status, target);
-
+    const now = new Date().toISOString();
+    const timers = {
+      startedAt: target === "InProgress" ? (line.startedAt ?? now) : line.startedAt ?? null,
+      readyAt: line.readyAt ?? null,
+      claimedAt: target === "Claimed" ? now : line.claimedAt ?? null,
+    };
     await laundryDb.orderLines.put({
       ...line,
+      ...timers,
       status: target,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     });
   });
 
@@ -406,5 +514,12 @@ export async function transitionLine(lineId: string, target: OrderLineStatus): P
     peek.orderId,
     "LineStatusChanged",
     `${peek.description} moved to ${target}.`,
+    { orderLineId: peek.id },
   );
+  try {
+    const { syncGarmentsForLine } = await import("../../garments/services/garmentService");
+    await syncGarmentsForLine(lineId, target);
+  } catch (cause) {
+    console.warn("Garment sync failed", cause);
+  }
 }

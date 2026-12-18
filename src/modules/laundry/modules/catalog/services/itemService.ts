@@ -3,6 +3,7 @@ import type { Item, StockMovement } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { CURRENCY } from "../../../lib/money";
 import { normalizeSku, requiredText } from "../../../lib/validation";
+import { assertPermission } from "../../auth/services/actor";
 import type { ItemInput } from "../types";
 
 async function findItemSkuOwner(skuKey: string, excludeId?: string): Promise<Item | undefined> {
@@ -11,6 +12,7 @@ async function findItemSkuOwner(skuKey: string, excludeId?: string): Promise<Ite
 }
 
 export async function saveItem(input: ItemInput): Promise<Item> {
+  await assertPermission("catalog.manage");
   const name = requiredText(input.name, "Item name");
   const description = input.description.trim();
   const sku = input.sku.trim();
@@ -18,6 +20,9 @@ export async function saveItem(input: ItemInput): Promise<Item> {
 
   if (input.valueMinor < 0) {
     throw new Error("Item price must be zero or greater.");
+  }
+  if (input.costMinor !== undefined && (!Number.isFinite(input.costMinor) || input.costMinor < 0)) {
+    throw new Error("Item cost must be zero or greater.");
   }
   if (!Number.isFinite(input.initialStock) || input.initialStock < 0) {
     throw new Error("Initial stock must be zero or greater.");
@@ -55,6 +60,9 @@ export async function saveItem(input: ItemInput): Promise<Item> {
           unit: input.unit,
           value: Math.round(input.valueMinor),
           currency: CURRENCY,
+          categoryId: input.categoryId ?? null,
+          cost: Math.round(input.costMinor ?? 0),
+          defaultSupplierId: input.defaultSupplierId ?? null,
           reorderLevel: input.reorderLevel,
           isActive: input.isActive,
           updatedAt: now,
@@ -77,6 +85,9 @@ export async function saveItem(input: ItemInput): Promise<Item> {
         unit: input.unit,
         value: Math.round(input.valueMinor),
         currency: CURRENCY,
+        categoryId: input.categoryId ?? null,
+        cost: Math.round(input.costMinor ?? 0),
+        defaultSupplierId: input.defaultSupplierId ?? null,
         stockQuantity: input.initialStock,
         reorderLevel: input.reorderLevel,
         isActive: input.isActive,
@@ -109,6 +120,7 @@ export async function saveItem(input: ItemInput): Promise<Item> {
 }
 
 export async function setItemActive(id: string, isActive: boolean): Promise<void> {
+  await assertPermission("catalog.manage");
   await laundryDb.transaction("rw", laundryDb.items, async () => {
     const item = await laundryDb.items.get(id);
     if (!item || item.deletedAt !== null) {
@@ -119,6 +131,7 @@ export async function setItemActive(id: string, isActive: boolean): Promise<void
 }
 
 export async function archiveItem(id: string): Promise<Item> {
+  await assertPermission("catalog.manage");
   return laundryDb.transaction("rw", laundryDb.items, async () => {
     const item = await laundryDb.items.get(id);
     if (!item || item.deletedAt !== null) {

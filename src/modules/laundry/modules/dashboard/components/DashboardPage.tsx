@@ -169,6 +169,42 @@ export function DashboardPage() {
         </Stack>
       </SectionCard>
 
+      <SectionCard sx={{ p: 2.5 }}>
+        <Stack spacing={2}>
+          <Stack spacing={0.25}>
+            <Typography variant="h6" component="h2">
+              Money collected per {period === "today" ? "hour" : "day"}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Captured payments minus completed refunds, bucketed for the selected period.
+            </Typography>
+          </Stack>
+          <Divider />
+          {trend === undefined ? (
+            <Box sx={{ py: 8, display: "grid", placeItems: "center" }}>
+              <CircularProgress size={28} />
+            </Box>
+          ) : (
+            <Box sx={{ width: "100%", minWidth: 0 }}>
+              <BarChart
+                height={isPhone ? 220 : 280}
+                series={[{ data: trend.collected.map((minor) => minor / 100), label: "Collected (PHP)", color: "#0369a1" }]}
+                xAxis={[
+                  {
+                    scaleType: "band",
+                    data: trend.labels,
+                    tickLabelStyle: { fontSize: isPhone ? 10 : 11 },
+                  },
+                ]}
+                yAxis={[{ label: isPhone ? undefined : "PHP", min: 0 }]}
+                grid={{ horizontal: true }}
+                margin={{ left: isPhone ? 40 : 60, right: isPhone ? 8 : 16, top: isPhone ? 16 : 24, bottom: isPhone ? 40 : 48 }}
+              />
+            </Box>
+          )}
+        </Stack>
+      </SectionCard>
+
       <Grid container spacing={{ xs: 2, sm: 3 }}>
         <Grid size={{ xs: 12, lg: 7 }}>
           <SectionCard sx={{ p: 2.5, height: "100%" }}>
@@ -282,6 +318,7 @@ export function DashboardPage() {
                         <Typography variant="caption" color="text.secondary">
                           {formatQuantity(row.onHand, ITEM_UNIT_LABEL[row.item.unit])} on hand ·{" "}
                           {formatQuantity(row.reserved, ITEM_UNIT_LABEL[row.item.unit])} reserved
+                          {row.suggestedQty > 0 ? ` · suggest order ${row.suggestedQty}` : ""}
                         </Typography>
                       </Stack>
                       <Typography variant="caption" color="warning.main" sx={{ fontWeight: 700 }}>

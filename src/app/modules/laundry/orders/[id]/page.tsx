@@ -1,4 +1,5 @@
 import { OrderDetailPage } from "@/modules/laundry";
+import { RequirePermission } from "@/modules/laundry/shared/components/RequirePermission";
 
 export default async function LaundryOrderDetailPage({
   params,
@@ -6,5 +7,9 @@ export default async function LaundryOrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <OrderDetailPage orderId={id} />;
+  return (
+    <RequirePermission permission="orders.view">
+      <OrderDetailPage orderId={id} />
+    </RequirePermission>
+  );
 }

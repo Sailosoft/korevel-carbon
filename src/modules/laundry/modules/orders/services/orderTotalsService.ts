@@ -9,6 +9,8 @@ import {
   lineNetOf,
 } from "../../../lib/totals";
 import { isDiscountValid } from "../../../lib/validation";
+import { assertPermission, resolveActor } from "../../auth/services/actor";
+import type { DiscountSource } from "../../../db/types";
 import { recordOrderEvent } from "./orderEventService";
 
 export type RecalculateResult = {
@@ -53,7 +55,9 @@ export async function recalculateOrderWithin(
   }
 
   const allLines = await laundryDb.orderLines.where("orderId").equals(orderId).toArray();
-  const lines = allLines.filter((line) => line.deletedAt === null);
+  const lines = allLines
+    .filter((line) => line.deletedAt === null && line.status !== "Cancelled")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const applied = await loadOrderApplications(orderId, lines);
 
   const discountCache = new Map<string, Discount | undefined>();
@@ -198,11 +202,27 @@ export async function recalculateOrder(orderId: string): Promise<RecalculateResu
   );
 }
 
+export async function findDiscountByCode(code: string): Promise<Discount | null> {
+  const key = code.trim().toUpperCase();
+  if (key === "") return null;
+  const match = await laundryDb.discounts.where("codeKey").equals(key).first();
+  if (!match || match.deletedAt !== null) return null;
+  return match;
+}
+
+export type ApplyDiscountOptions = {
+  source?: DiscountSource;
+  overrideReason?: string;
+};
+
 export async function applyDiscount(
   orderId: string,
   discountId: string,
   orderLineId?: string,
+  options: ApplyDiscountOptions = {},
 ): Promise<AppliedDiscount> {
+  await assertPermission("orders.manage");
+  const actor = await resolveActor();
   const applied = await laundryDb.transaction(
     "rw",
     [
@@ -212,6 +232,7 @@ export async function applyDiscount(
       laundryDb.discounts,
       laundryDb.discountServices,
       laundryDb.discountItems,
+      laundryDb.discountOverrides,
     ],
     async () => {
       const order = await laundryDb.orders.get(orderId);
@@ -232,7 +253,7 @@ export async function applyDiscount(
 
       const lines = (
         await laundryDb.orderLines.where("orderId").equals(orderId).toArray()
-      ).filter((line) => line.deletedAt === null);
+      ).filter((line) => line.deletedAt === null && line.status !== "Cancelled");
       if (lines.length === 0) {
         throw new Error("Add at least one line before applying a discount.");
       }
@@ -242,12 +263,43 @@ export async function applyDiscount(
         throw new Error(`${discount.code} is already applied to this order.`);
       }
 
+      const existingDiscounts = await Promise.all(
+        existing.map((application) => laundryDb.discounts.get(application.discountId)),
+      );
+      const conflicts = existing.filter((_application, index) => {
+        const other = existingDiscounts[index];
+        return discount.stackable === false || other?.stackable === false;
+      });
+      if (conflicts.length > 0) {
+        const reason = (options.overrideReason ?? "").trim();
+        if (reason === "") {
+          throw new Error(
+            "A manual override reason is required because stacking rules conflict with an existing discount.",
+          );
+        }
+        for (const conflict of conflicts) {
+          await laundryDb.appliedDiscounts.delete(conflict.id);
+          await laundryDb.discountOverrides.add({
+            id: newId(ID_PREFIX.discountOverride),
+            orderId,
+            discountId: conflict.discountId,
+            action: "Replaced",
+            reason,
+            actorId: actor.id,
+            actorName: actor.name,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+
       const now = new Date().toISOString();
       const application: AppliedDiscount = {
         id: newId(ID_PREFIX.appliedDiscount),
         discountId,
         amount: 0,
         currency: order.currency,
+        source: options.source ?? "Manual",
+        overrideReason: options.overrideReason ?? null,
         appliedAt: now,
         createdAt: now,
       };
@@ -286,6 +338,18 @@ export async function applyDiscount(
       }
       application.amount = amount;
       await laundryDb.appliedDiscounts.add(application);
+      if (application.overrideReason) {
+        await laundryDb.discountOverrides.add({
+          id: newId(ID_PREFIX.discountOverride),
+          orderId,
+          discountId,
+          action: "Applied",
+          reason: application.overrideReason,
+          actorId: actor.id,
+          actorName: actor.name,
+          createdAt: now,
+        });
+      }
 
       const result = await recalculateOrderWithin(order.id);
       return (
@@ -294,12 +358,16 @@ export async function applyDiscount(
     },
   );
 
-  await recordOrderEvent(orderId, "DiscountApplied", "Discount applied to the order.");
+  await recordOrderEvent(
+    orderId,
+    "DiscountApplied",
+    `Discount applied (${options.source ?? "Manual"})${options.overrideReason ? ` with override reason: ${options.overrideReason}` : ""}.`,
+  );
   return applied;
 }
 
-export async function removeDiscount(appliedId: string): Promise<void> {
-  let eventOrderId: string | null = null;
+export async function syncAutomaticDiscounts(orderId: string): Promise<void> {
+  let changed = false;
   await laundryDb.transaction(
     "rw",
     [
@@ -309,6 +377,113 @@ export async function removeDiscount(appliedId: string): Promise<void> {
       laundryDb.discounts,
       laundryDb.discountServices,
       laundryDb.discountItems,
+    ],
+    async () => {
+      const order = await laundryDb.orders.get(orderId);
+      if (!order || order.deletedAt !== null || order.status !== "Draft") return;
+      const lines = (
+        await laundryDb.orderLines.where("orderId").equals(orderId).toArray()
+      ).filter((line) => line.deletedAt === null && line.status !== "Cancelled");
+      if (lines.length === 0) return;
+      const existing = await loadOrderApplications(orderId, lines);
+      const manual = existing.filter((application) => application.source !== "Automatic");
+      const previousAuto = existing
+        .filter((application) => application.source === "Automatic")
+        .map((application) => ({
+          discountId: application.discountId,
+          amount: application.amount,
+          orderLineId: application.orderLineId ?? null,
+        }))
+        .sort((a, b) => a.discountId.localeCompare(b.discountId));
+
+      const allDiscounts = (await laundryDb.discounts.toArray()).filter(
+        (discount) =>
+          discount.isAutomatic &&
+          !order.suppressedAutoDiscountIds?.includes(discount.id) &&
+          isDiscountValid(discount) &&
+          discount.appliesTo !== "OrderLine",
+      );
+      allDiscounts.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100) || a.code.localeCompare(b.code));
+
+      const existingDiscounts = await Promise.all(
+        manual.map((application) => laundryDb.discounts.get(application.discountId)),
+      );
+      let blockedByNonStackable = existingDiscounts.some((discount) => discount?.stackable === false);
+      const nextAuto: AppliedDiscount[] = [];
+      const now = new Date().toISOString();
+      let remainingPool = lines.reduce((sum, line) => sum + lineNetOf(line), 0);
+      for (const discount of allDiscounts) {
+        if (discount.stackable === false) {
+          if (manual.length > 0 || nextAuto.length > 0) continue;
+        } else if (blockedByNonStackable) {
+          continue;
+        }
+        const targets = await loadTargets(discount.id);
+        const base = computeEligibleBase(
+          discount.appliesTo,
+          lines,
+          targets.serviceIds,
+          targets.itemIds,
+        );
+        const amount = Math.min(remainingPool, computeDiscountAmount(discount, base));
+        if (amount <= 0) continue;
+        const application: AppliedDiscount = {
+          id: newId(ID_PREFIX.appliedDiscount),
+          discountId: discount.id,
+          orderId,
+          amount,
+          currency: order.currency,
+          source: "Automatic",
+          overrideReason: null,
+          appliedAt: now,
+          createdAt: now,
+        };
+        nextAuto.push(application);
+        remainingPool -= amount;
+        if (discount.stackable === false) blockedByNonStackable = true;
+      }
+
+      const nextSignature = nextAuto
+        .map((application) => `${application.discountId}:${application.amount}:${application.orderLineId ?? ""}`)
+        .sort()
+        .join("|");
+      const previousSignature = previousAuto
+        .map((application) => `${application.discountId}:${application.amount}:${application.orderLineId ?? ""}`)
+        .join("|");
+      changed = nextSignature !== previousSignature;
+      if (!changed) return;
+
+      const toDelete = existing.filter((application) => application.source === "Automatic");
+      if (toDelete.length > 0) {
+        await laundryDb.appliedDiscounts.bulkDelete(toDelete.map((application) => application.id));
+      }
+      if (nextAuto.length > 0) {
+        await laundryDb.appliedDiscounts.bulkPut(nextAuto);
+      }
+      await recalculateOrderWithin(orderId);
+    },
+  );
+  if (changed) {
+    await recordOrderEvent(orderId, "DiscountApplied", "Automatic promotions updated.");
+  }
+}
+
+export async function removeDiscount(appliedId: string, overrideReason?: string): Promise<void> {
+  await assertPermission("orders.manage");
+  const actor = await resolveActor();
+  let eventOrderId: string | null = null;
+  let removedName = "Discount";
+  let removedAuto = false;
+  await laundryDb.transaction(
+    "rw",
+    [
+      laundryDb.orders,
+      laundryDb.orderLines,
+      laundryDb.appliedDiscounts,
+      laundryDb.discounts,
+      laundryDb.discountServices,
+      laundryDb.discountItems,
+      laundryDb.discountOverrides,
     ],
     async () => {
       const application = await laundryDb.appliedDiscounts.get(appliedId);
@@ -332,6 +507,32 @@ export async function removeDiscount(appliedId: string): Promise<void> {
       if (order.status !== "Draft") {
         throw new Error("Discounts can only be changed while the order is a draft.");
       }
+      const discount = await laundryDb.discounts.get(application.discountId);
+      removedName = discount?.code ?? "Discount";
+      removedAuto = application.source === "Automatic" || discount?.isAutomatic === true;
+      if (removedAuto) {
+        const reason = (overrideReason ?? "").trim();
+        if (reason === "") {
+          throw new Error("A manual override reason is required to remove an automatic discount.");
+        }
+        const suppressed = new Set(order.suppressedAutoDiscountIds ?? []);
+        suppressed.add(application.discountId);
+        await laundryDb.orders.put({
+          ...order,
+          suppressedAutoDiscountIds: Array.from(suppressed),
+          updatedAt: new Date().toISOString(),
+        });
+        await laundryDb.discountOverrides.add({
+          id: newId(ID_PREFIX.discountOverride),
+          orderId,
+          discountId: application.discountId,
+          action: "Removed",
+          reason,
+          actorId: actor.id,
+          actorName: actor.name,
+          createdAt: new Date().toISOString(),
+        });
+      }
 
       await laundryDb.appliedDiscounts.delete(appliedId);
       await recalculateOrderWithin(orderId);
@@ -339,6 +540,10 @@ export async function removeDiscount(appliedId: string): Promise<void> {
   );
 
   if (eventOrderId) {
-    await recordOrderEvent(eventOrderId, "DiscountRemoved", "Discount removed from the order.");
+    await recordOrderEvent(
+      eventOrderId,
+      "DiscountRemoved",
+      `${removedName} removed${overrideReason ? ` with override reason: ${overrideReason}` : ""}.`,
+    );
   }
 }

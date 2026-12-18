@@ -8,6 +8,10 @@ import Container from "@mui/material/Container";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { seedIfEmpty } from "../../db/seed";
+import { laundryDb } from "../../db/database";
+import { useAuthStore } from "../../stores/authStore";
+import { resolveDefaultActorId } from "../../modules/auth/services/authService";
+import { ensureBaseline } from "../../db/baseline";
 
 export function LaundryBootstrap({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -16,6 +20,25 @@ export function LaundryBootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     seedIfEmpty()
+      .then(async () => {
+        await ensureBaseline();
+        const storedId = useAuthStore.getState().currentUserId;
+        let valid = false;
+        if (storedId) {
+          const user = await laundryDb.users.get(storedId);
+          valid = Boolean(user && user.deletedAt === null && user.isActive);
+        }
+        if (!valid) {
+          const fallbackId = await resolveDefaultActorId();
+          if (fallbackId) useAuthStore.getState().setCurrentUserId(fallbackId);
+        }
+        try {
+          const { expireCustomerPackages } = await import("../../modules/loyalty/services/loyaltyService");
+          await expireCustomerPackages();
+        } catch {
+          // non-blocking maintenance
+        }
+      })
       .catch((cause: unknown) => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
       })

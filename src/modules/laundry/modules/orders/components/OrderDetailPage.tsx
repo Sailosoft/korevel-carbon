@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import Box from "@mui/material/Box";
@@ -27,15 +28,25 @@ import { useActiveValidDiscounts } from "../../discounts/hooks/useDiscounts";
 import { EmployeeChips } from "../../employees/components/EmployeeChips";
 import { useEmployeesByOrder } from "../../fulfillment/hooks/useFulfillment";
 import { AssignEmployeesDialog } from "../../fulfillment/components/AssignEmployeesDialog";
-import { PaymentDialog, RefundDialog } from "../../payments/components/PaymentDialogs";
+import { PaymentDialog, ReasonDialog, RefundDialog } from "../../payments/components/PaymentDialogs";
 import { OrderTagsDialog } from "../../tags/components/OrderTagsDialog";
 import { TagChips } from "../../tags/components/TagChips";
 import { useOrderTags } from "../../tags/hooks/useTags";
 import { useOrderDetail } from "../hooks/useOrders";
 import { useOrderEvents } from "../hooks/useOrderEvents";
 import { transitionLine, removeLine } from "../services/lineService";
-import { cancelOrder, confirmOrder, fulfillOrder, placeOrder } from "../services/orderService";
-import { removeDiscount } from "../services/orderTotalsService";
+import {
+  cancelOrder,
+  confirmOrder,
+  duplicateOrder,
+  fulfillOrder,
+  placeOrder,
+  reopenOrder,
+  restoreStockForCancelledOrder,
+} from "../services/orderService";
+import { removeDiscount, syncAutomaticDiscounts } from "../services/orderTotalsService";
+import { GarmentManagerDialog } from "../../garments/components/GarmentManagerDialog";
+import { OrderEquipmentDialog } from "../../machines/components/OrderEquipmentDialog";
 import { LINE_STATUS_LABEL } from "../types";
 import { ApplyDiscountDialog } from "./ApplyDiscountDialog";
 import { LineDialog } from "./LineDialog";
@@ -57,6 +68,7 @@ type OrderDetailPageProps = {
 
 export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const theme = useTheme();
+  const router = useRouter();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const detail = useOrderDetail(orderId);
   const discounts = useActiveValidDiscounts();
@@ -78,6 +90,10 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelLineTarget, setCancelLineTarget] = useState<OrderLine | null>(null);
   const [headerMenuAnchor, setHeaderMenuAnchor] = useState<HTMLElement | null>(null);
+  const [printAnchor, setPrintAnchor] = useState<HTMLElement | null>(null);
+  const [garmentOpen, setGarmentOpen] = useState(false);
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
+  const [removeDiscountTarget, setRemoveDiscountTarget] = useState<AppliedDiscount | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   if (detail === undefined) {
@@ -149,10 +165,10 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
     try {
       const result = await cancelOrder(order.id);
       notify(
-        result.stockPosted
-          ? `${order.orderNumber} cancelled. Stock was already posted; use a manual adjustment to compensate.`
-          : `${order.orderNumber} cancelled. Unused discount usage was released.`,
-        result.stockPosted ? "warning" : "success",
+        result.restoredCount > 0
+          ? `${order.orderNumber} cancelled. Restored ${result.restoredCount} stock movement(s).`
+          : `${order.orderNumber} cancelled.`,
+        "success",
       );
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : String(cause), "error");
@@ -188,12 +204,37 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   };
 
   const handleRemoveDiscount = (applied: AppliedDiscount) => {
-    void run(
-      `discount-${applied.id}`,
-      () => removeDiscount(applied.id),
-      "Discount removed.",
-    );
+    const discount = allDiscounts.find((candidate) => candidate.id === applied.discountId);
+    if (applied.source === "Automatic" || discount?.isAutomatic) {
+      setRemoveDiscountTarget(applied);
+      return;
+    }
+    void run(`discount-${applied.id}`, () => removeDiscount(applied.id), "Discount removed.");
   };
+
+  const handleReorder = (mode: "Reorder" | "Duplicate") =>
+    run(
+      "duplicate",
+      async () => {
+        const created = await duplicateOrder(order.id, mode);
+        notify(`${mode} draft ${created.orderNumber} created.`, "success");
+        router.push(`/modules/laundry/orders/${created.id}` as Route);
+      },
+      `${mode} draft created.`,
+    );
+
+  const handleReopen = () =>
+    run("reopen", () => reopenOrder(order.id).then(() => undefined), "Order reopened as draft.");
+
+  const handleRestoreStock = () =>
+    run(
+      "restore-stock",
+      async () => {
+        const count = await restoreStockForCancelledOrder(order.id, "Cancellation correction");
+        notify(count > 0 ? `Restored ${count} stock movement(s).` : "No unreversed stock movements found.", count > 0 ? "success" : "info");
+      },
+      "Stock restoration checked.",
+    );
 
   return (
     <Stack spacing={{ xs: 2, sm: 3 }}>
@@ -291,6 +332,24 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
             </Typography>
             <Typography variant="body2">{formatDateTime(order.cancelledAt)}</Typography>
           </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Typography variant="caption" color="text.secondary">
+              ETA / Due
+            </Typography>
+            <Typography variant="body2">{order.dueAt ? formatDateTime(order.dueAt) : order.estimatedMinutesTotal ? `${order.estimatedMinutesTotal} min estimate` : "Not set"}</Typography>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Typography variant="caption" color="text.secondary">
+              Tracking link
+            </Typography>
+            <Typography variant="body2" sx={{ wordBreak: "break-all" }}>
+              {order.trackingToken ? (
+                <Link href={`/modules/laundry/track/${order.trackingToken}` as Route}>Customer tracking page</Link>
+              ) : (
+                "—"
+              )}
+            </Typography>
+          </Grid>
           <Grid size={{ xs: 12 }}>
             <Typography variant="caption" color="text.secondary">
               Assigned team
@@ -329,22 +388,27 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ flexWrap: "wrap" }}>
         {order.status === "Draft" ? (
-          <>
-            <Button
-              variant="contained"
-              onClick={handlePlace}
-              disabled={busy !== null}
-            >
-              {busy === "place" ? "Placing…" : "Place order"}
-            </Button>
-            <Button variant="outlined" onClick={() => setSettingsOpen(true)} disabled={busy !== null}>
-              Draft settings
-            </Button>
-          </>
+          <Button variant="outlined" onClick={() => setSettingsOpen(true)} disabled={busy !== null}>
+            Draft settings
+          </Button>
+        ) : null}
+        {order.status === "Confirmed" ? (
+          <Button variant="outlined" onClick={() => setSettingsOpen(true)} disabled={busy !== null}>
+            Due date / settings
+          </Button>
         ) : null}
         {order.status === "Pending" ? (
           <Button variant="contained" onClick={handleConfirm} disabled={busy !== null}>
             {busy === "confirm" ? "Confirming…" : "Confirm order"}
+          </Button>
+        ) : null}
+        {order.status === "Draft" ? (
+          <Button
+            variant="contained"
+            onClick={handlePlace}
+            disabled={busy !== null}
+          >
+            {busy === "place" ? "Placing…" : "Place order"}
           </Button>
         ) : null}
         {order.status === "Confirmed" ? (
@@ -357,6 +421,48 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
             Cancel order
           </Button>
         ) : null}
+        {order.status === "Cancelled" ? (
+          <Button variant="contained" onClick={handleReopen} disabled={busy !== null}>
+            {busy === "reopen" ? "Reopening…" : "Reopen order"}
+          </Button>
+        ) : null}
+        {order.status === "Cancelled" ? (
+          <Button variant="outlined" color="warning" onClick={handleRestoreStock} disabled={busy !== null}>
+            Restore stock
+          </Button>
+        ) : null}
+        <Button variant="outlined" onClick={(event) => setPrintAnchor(event.currentTarget)} disabled={busy !== null}>
+          Print
+        </Button>
+        <Menu
+          anchorEl={printAnchor}
+          open={printAnchor !== null}
+          onClose={() => setPrintAnchor(null)}
+        >
+          {(["receipt", "invoice", "slip", "tags"] as const).map((kind) => (
+            <MenuItem
+              key={kind}
+              component={Link}
+              href={`/modules/laundry/print/${kind}/${order.id}?auto=1` as Route}
+              target="_blank"
+              onClick={() => setPrintAnchor(null)}
+            >
+              {kind === "receipt" ? "Receipt (thermal)" : kind === "invoice" ? "Invoice (A4)" : kind === "slip" ? "Order slip (claim stub)" : "Garment tags"}
+            </MenuItem>
+          ))}
+        </Menu>
+        <Button variant="outlined" onClick={() => setGarmentOpen(true)} disabled={busy !== null}>
+          Garments
+        </Button>
+        <Button variant="outlined" onClick={() => setEquipmentOpen(true)} disabled={busy !== null}>
+          Equipment
+        </Button>
+        <Button variant="outlined" onClick={() => void handleReorder("Reorder")} disabled={busy !== null}>
+          Reorder
+        </Button>
+        <Button variant="outlined" onClick={() => void handleReorder("Duplicate")} disabled={busy !== null}>
+          Duplicate
+        </Button>
       </Stack>
 
       <Grid container spacing={{ xs: 2, sm: 3 }}>
@@ -405,6 +511,15 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
               lines={lines}
               onApply={() => setApplyDiscountOpen(true)}
               onRemove={handleRemoveDiscount}
+              onSyncAutomatic={() =>
+                void run(
+                  "sync-auto",
+                  async () => {
+                    await syncAutomaticDiscounts(order.id);
+                  },
+                  "Automatic promotions evaluated.",
+                )
+              }
             />
             <OrderPaymentsPanel
               order={order}
@@ -439,9 +554,15 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
                   spacing={0.5}
                   sx={{ justifyContent: "space-between" }}
                 >
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {event.message}
-                  </Typography>
+                  <Stack spacing={0.25} sx={{ minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {event.message}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      by {event.actorName ?? "System (pre-upgrade)"}
+                      {event.orderLineId ? " · line event" : ""}
+                    </Typography>
+                  </Stack>
                   <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
                     {formatDateTime(event.createdAt)}
                   </Typography>
@@ -492,7 +613,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
       <ConfirmDialog
         open={cancelOpen}
         title="Cancel order"
-        description="Cancelling is final. Lines that are not claimed become cancelled. If stock has already been consumed it is not restored automatically; use a manual adjustment."
+        description="Cancelling reverses any posted stock movements (items and service consumption), releases discount usage and marks non-claimed lines cancelled."
         confirmLabel="Cancel order"
         onConfirm={handleCancel}
         onClose={() => setCancelOpen(false)}
@@ -502,7 +623,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         title="Cancel line"
         description={
           cancelLineTarget
-            ? `Cancel ${cancelLineTarget.description}? If its stock was already consumed it will not be restored automatically.`
+            ? `Cancel ${cancelLineTarget.description}? Any posted stock for this line will be restored and the order totals recalculated.`
             : "This line no longer exists."
         }
         confirmLabel="Cancel line"
@@ -514,6 +635,30 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         orderId={order.id}
         currentEmployeeIds={team.map((employee) => employee.id)}
         onClose={() => setTeamOpen(false)}
+      />
+      <GarmentManagerDialog
+        open={garmentOpen}
+        orderId={order.id}
+        trackingToken={order.trackingToken}
+        onClose={() => setGarmentOpen(false)}
+      />
+      <OrderEquipmentDialog
+        open={equipmentOpen}
+        orderId={order.id}
+        onClose={() => setEquipmentOpen(false)}
+      />
+      <ReasonDialog
+        open={removeDiscountTarget !== null}
+        title="Override automatic discount"
+        description="Removing an automatic promotion requires a manual override reason. It will stay suppressed on this order."
+        label="Override reason"
+        confirmLabel="Remove promotion"
+        onClose={() => setRemoveDiscountTarget(null)}
+        onConfirm={async (reason) => {
+          if (!removeDiscountTarget) return;
+          await removeDiscount(removeDiscountTarget.id, reason);
+          notify("Automatic discount removed.", "success");
+        }}
       />
     </Stack>
   );

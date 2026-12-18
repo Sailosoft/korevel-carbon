@@ -21,6 +21,8 @@ export type AddressInput = {
 export type CustomerInput = {
   id?: string;
   name: string;
+  email?: string;
+  notes?: string;
   contacts: ContactInput[];
   addresses: AddressInput[];
 };

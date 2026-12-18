@@ -41,6 +41,9 @@ type FormState = {
   validTo: string;
   usageLimit: string;
   isActive: boolean;
+  isAutomatic: boolean;
+  stackable: boolean;
+  priority: string;
   serviceIds: string[];
   itemIds: string[];
 };
@@ -65,6 +68,9 @@ function buildForm(discount: Discount | null, targets: DiscountTargets): FormSta
       validTo: toDateInput(discount.validTo),
       usageLimit: discount.usageLimit === null ? "" : String(discount.usageLimit),
       isActive: discount.isActive,
+      isAutomatic: discount.isAutomatic ?? false,
+      stackable: discount.stackable ?? true,
+      priority: String(discount.priority ?? 100),
       serviceIds: targets.serviceIds,
       itemIds: targets.itemIds,
     };
@@ -81,6 +87,9 @@ function buildForm(discount: Discount | null, targets: DiscountTargets): FormSta
     validTo: dates.to,
     usageLimit: "",
     isActive: true,
+    isAutomatic: false,
+    stackable: true,
+    priority: "100",
     serviceIds: [],
     itemIds: [],
   };
@@ -151,6 +160,9 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
         validTo,
         usageLimit,
         isActive: form.isActive,
+        isAutomatic: form.isAutomatic,
+        stackable: form.stackable,
+        priority: Number(form.priority) || 100,
         serviceIds: form.appliesTo === "Service" ? form.serviceIds : [],
         itemIds: form.appliesTo === "Item" ? form.itemIds : [],
       });
@@ -324,6 +336,42 @@ export function DiscountDialog({ open, discount, targets, onClose }: DiscountDia
               />
             }
             label="Active"
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={form.isAutomatic}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, isAutomatic: event.target.checked }))
+                }
+              />
+            }
+            label="Automatic promotion"
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={form.stackable}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, stackable: event.target.checked }))
+                }
+              />
+            }
+            label="Stackable with other discounts"
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <TextField
+            label="Priority (lower applies first)"
+            size="small"
+            fullWidth
+            value={form.priority}
+            onChange={(event) => setForm((prev) => ({ ...prev, priority: event.target.value }))}
+            slotProps={{ htmlInput: { inputMode: "numeric" } }}
           />
         </Grid>
         {form.appliesTo === "Service" ? (

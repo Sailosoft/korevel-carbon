@@ -54,6 +54,7 @@ export function useDashboardData(): DashboardData | undefined {
         onHand: row.onHand,
         reserved: row.reserved,
         available: row.available,
+        suggestedQty: row.suggestedQty ?? 0,
       }))
       .sort((a, b) => a.item.name.localeCompare(b.item.name));
 
@@ -71,10 +72,11 @@ export function useDashboardData(): DashboardData | undefined {
 
 export function useDashboardTrend(period: TrendPeriod): DashboardTrend | undefined {
   return useLiveQuery(async () => {
-    const [orders, payments] = await Promise.all([
+    const [orders, payments, refunds] = await Promise.all([
       laundryDb.orders.toArray(),
       laundryDb.payments.toArray(),
+      laundryDb.refunds.toArray(),
     ]);
-    return computeTrend(orders, payments, period);
+    return computeTrend(orders, payments, refunds, period);
   }, [period]);
 }

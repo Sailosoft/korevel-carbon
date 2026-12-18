@@ -2,6 +2,7 @@ import { laundryDb } from "../../../db/database";
 import type { Discount, DiscountItem, DiscountService } from "../../../db/types";
 import { newId, ID_PREFIX } from "../../../lib/ids";
 import { normalizeCode, requiredText } from "../../../lib/validation";
+import { assertPermission } from "../../auth/services/actor";
 import type { DiscountInput } from "../types";
 
 async function findCodeOwner(codeKey: string, excludeId?: string): Promise<Discount | undefined> {
@@ -104,6 +105,9 @@ export async function saveDiscount(input: DiscountInput): Promise<Discount> {
           validTo: input.validTo,
           usageLimit: input.usageLimit,
           isActive: input.isActive,
+          isAutomatic: input.isAutomatic ?? existing.isAutomatic ?? false,
+          stackable: input.stackable ?? existing.stackable ?? true,
+          priority: input.priority ?? existing.priority ?? 100,
           updatedAt: now,
         };
         await laundryDb.discounts.put(discount);
@@ -124,6 +128,9 @@ export async function saveDiscount(input: DiscountInput): Promise<Discount> {
           usageLimit: input.usageLimit,
           usedCount: 0,
           isActive: input.isActive,
+          isAutomatic: input.isAutomatic ?? false,
+          stackable: input.stackable ?? true,
+          priority: input.priority ?? 100,
           createdAt: now,
           updatedAt: now,
           deletedAt: null,
@@ -154,6 +161,7 @@ export async function saveDiscount(input: DiscountInput): Promise<Discount> {
 }
 
 export async function setDiscountActive(id: string, isActive: boolean): Promise<void> {
+  await assertPermission("discounts.manage");
   await laundryDb.transaction("rw", laundryDb.discounts, async () => {
     const discount = await laundryDb.discounts.get(id);
     if (!discount || discount.deletedAt !== null) {
@@ -164,6 +172,7 @@ export async function setDiscountActive(id: string, isActive: boolean): Promise<
 }
 
 export async function archiveDiscount(id: string): Promise<Discount> {
+  await assertPermission("discounts.manage");
   return laundryDb.transaction("rw", laundryDb.discounts, async () => {
     const discount = await laundryDb.discounts.get(id);
     if (!discount || discount.deletedAt !== null) {

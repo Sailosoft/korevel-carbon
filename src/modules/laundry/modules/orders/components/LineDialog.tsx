@@ -15,7 +15,8 @@ import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import type { Order, OrderLine } from "../../../db/types";
-import { DEFAULT_TAX_RATE, formatMoneyInput, parseMoneyToMinor } from "../../../lib/money";
+import { formatMoneyInput, parseMoneyToMinor } from "../../../lib/money";
+import { useSettings } from "../../settings/hooks/useSettings";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
 import {
@@ -51,7 +52,7 @@ type FormState = {
   consumables: ConsumableForm[];
 };
 
-function buildForm(line: OrderLine | null): FormState {
+function buildForm(line: OrderLine | null, defaultTaxRate = 0): FormState {
   if (line) {
     return {
       lineType: line.lineType,
@@ -71,7 +72,7 @@ function buildForm(line: OrderLine | null): FormState {
     description: "",
     customPrice: "0.00",
     count: "1",
-    taxRate: String(DEFAULT_TAX_RATE),
+    taxRate: String(defaultTaxRate),
     consumables: [],
   };
 }
@@ -90,7 +91,9 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
   const allItems = useItems();
   const serviceConsumables = useServiceConsumables();
   const lineConsumables = useOrderLineConsumables(line?.id ?? null);
-  const [form, setForm] = useState<FormState>(() => buildForm(line));
+  const settings = useSettings();
+  const defaultTaxRate = settings?.defaultTaxRate ?? 0;
+  const [form, setForm] = useState<FormState>(() => buildForm(line, defaultTaxRate));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const appliedLine = useRef<string | null>(null);
@@ -100,7 +103,7 @@ export function LineDialog({ open, order, line, onClose }: LineDialogProps) {
   if (previous.open !== open || previous.lineId !== lineId) {
     setPrevious({ open, lineId });
     if (open) {
-      setForm(buildForm(line));
+      setForm(buildForm(line, defaultTaxRate));
       setError(null);
     }
   }

@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import Alert from "@mui/material/Alert";
+import FormControl from "@mui/material/FormControl";
+import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -10,9 +14,11 @@ import { formatQuantity } from "../../../lib/format";
 import { FormDialog } from "../../../shared/components/FormDialog";
 import { useUiStore } from "../../../stores/uiStore";
 import { ITEM_UNIT_LABEL } from "../../catalog/types";
-import { adjust, restock } from "../services/stockService";
+import { adjust, restock, wastage } from "../services/stockService";
 
-type StockActionMode = "restock" | "adjust";
+type StockActionMode = "restock" | "adjust" | "wastage";
+
+const REASONS = ["Correction", "Damaged", "Expired", "Spilled", "Lost", "Cycle variance", "Other"];
 
 type StockActionDialogProps = {
   open: boolean;
@@ -25,6 +31,7 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
   const notify = useUiStore((state) => state.notify);
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
+  const [reason, setReason] = useState("Correction");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -35,6 +42,7 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
     if (open) {
       setQuantity("");
       setNote("");
+      setReason("Correction");
       setError(null);
     }
   }
@@ -57,8 +65,14 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
           )}.`,
           "success",
         );
+      } else if (mode === "wastage") {
+        const updated = await wastage({ itemId: item.id, quantity: Math.abs(parsed), note, reason });
+        notify(
+          `${updated.name} wastage recorded: ${formatQuantity(updated.stockQuantity, ITEM_UNIT_LABEL[updated.unit])} remaining.`,
+          "success",
+        );
       } else {
-        const result = await adjust({ itemId: item.id, quantity: parsed, note });
+        const result = await adjust({ itemId: item.id, quantity: parsed, note, reason });
         notify(
           `${result.item.name} adjusted to ${formatQuantity(
             result.item.stockQuantity,
@@ -79,7 +93,7 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
     <FormDialog
       open={open}
       onClose={onClose}
-      title={mode === "restock" ? "Restock item" : "Adjust stock"}
+      title={mode === "restock" ? "Restock item" : mode === "wastage" ? "Record wastage" : "Adjust stock"}
       description={
         item
           ? `${item.name} · on hand ${formatQuantity(
@@ -90,13 +104,13 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
       }
       error={error}
       busy={saving}
-      confirmLabel={mode === "restock" ? "Restock" : "Apply adjustment"}
+      confirmLabel={mode === "restock" ? "Restock" : mode === "wastage" ? "Record wastage" : "Apply adjustment"}
       onConfirm={handleSave}
       maxWidth="xs"
     >
       <Stack spacing={2}>
         <TextField
-          label={mode === "restock" ? "Quantity to add" : "Adjustment quantity"}
+          label={mode === "restock" ? "Quantity to add" : mode === "wastage" ? "Quantity wasted" : "Adjustment quantity"}
           size="small"
           fullWidth
           autoFocus
@@ -106,9 +120,21 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
           helperText={
             mode === "restock"
               ? "Positive quantity in the item's unit."
-              : "Positive adds stock; negative removes stock."
+              : mode === "wastage"
+                ? "Positive quantity removed from stock."
+                : "Positive adds stock; negative removes stock."
           }
         />
+        {mode !== "restock" ? (
+          <FormControl fullWidth size="small">
+            <InputLabel id="stock-reason-label">Reason</InputLabel>
+            <Select labelId="stock-reason-label" label="Reason" value={reason} onChange={(event) => setReason(event.target.value)}>
+              {REASONS.map((option) => (
+                <MenuItem key={option} value={option}>{option}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        ) : null}
         <TextField
           label="Note"
           size="small"
@@ -118,8 +144,8 @@ export function StockActionDialog({ open, mode, item, onClose }: StockActionDial
         />
         {mode === "adjust" ? (
           <Alert severity="warning">
-            Negative adjustments reduce the cached balance immediately. They do not reverse service
-            consumption for past orders.
+            Negative adjustments reduce stock immediately. To reverse an order&apos;s stock, cancel the
+            order or use “Restore stock” on a cancelled order so reversal movements stay linked.
           </Alert>
         ) : null}
         {mode === "restock" ? (

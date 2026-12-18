@@ -41,8 +41,14 @@ export function clampMoney(amount: number, min: number, max: number): number {
   return Math.min(Math.max(amount, min), max);
 }
 
-export function formatMoney(minor: number): string {
-  return MONEY_FORMATTER.format(fromMinor(minor));
+export function formatMoney(minor: number, currency = CURRENCY): string {
+  if (currency === CURRENCY) return MONEY_FORMATTER.format(fromMinor(minor));
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(fromMinor(minor));
 }
 
 export function formatMoneyInput(minor: number): string {

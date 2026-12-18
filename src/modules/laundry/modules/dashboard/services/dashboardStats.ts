@@ -13,6 +13,7 @@ export type DashboardLowStockRow = {
   onHand: number;
   reserved: number;
   available: number;
+  suggestedQty: number;
 };
 
 export type DashboardData = {
@@ -31,7 +32,10 @@ export type DashboardTrend = {
   labels: string[];
   orders: number[];
   payments: number[];
+  collected: number[];
 };
+
+const CAPTURED_STATUSES = new Set(["Paid", "PartiallyRefunded", "Refunded"]);
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -56,6 +60,7 @@ function bucketKey(date: Date, period: TrendPeriod): string {
 export function computeTrend(
   orders: Order[],
   payments: Payment[],
+  refunds: Refund[],
   period: TrendPeriod,
   now = new Date(),
 ): DashboardTrend {
@@ -87,6 +92,7 @@ export function computeTrend(
   const indexByKey = new Map(keys.map((key, index) => [key, index]));
   const orderBuckets = new Array<number>(keys.length).fill(0);
   const paymentBuckets = new Array<number>(keys.length).fill(0);
+  const collectedBuckets = new Array<number>(keys.length).fill(0);
 
   const activeOrders = orders.filter((order) => order.deletedAt === null);
   for (const order of activeOrders) {
@@ -95,12 +101,23 @@ export function computeTrend(
   }
 
   for (const payment of payments) {
-    if (payment.paidAt === null) continue;
+    if (payment.paidAt === null || !CAPTURED_STATUSES.has(payment.status)) continue;
     const index = indexByKey.get(bucketKey(new Date(payment.paidAt), period));
-    if (index !== undefined) paymentBuckets[index] += 1;
+    if (index !== undefined) {
+      paymentBuckets[index] += 1;
+      collectedBuckets[index] += payment.amount;
+    }
   }
 
-  return { labels, orders: orderBuckets, payments: paymentBuckets };
+  for (const refund of refunds) {
+    if (refund.status !== "Completed" || refund.refundedAt === null) continue;
+    const index = indexByKey.get(bucketKey(new Date(refund.refundedAt), period));
+    if (index !== undefined) {
+      collectedBuckets[index] -= refund.amount;
+    }
+  }
+
+  return { labels, orders: orderBuckets, payments: paymentBuckets, collected: collectedBuckets };
 }
 
 const OPEN_STATUSES = new Set(["Pending", "Confirmed", "Fulfilled"]);
@@ -134,7 +151,12 @@ export function computeCollectedToday(
   now = new Date(),
 ): number {
   const collected = payments
-    .filter((payment) => payment.paidAt !== null && isToday(payment.paidAt, now))
+    .filter(
+      (payment) =>
+        payment.paidAt !== null &&
+        CAPTURED_STATUSES.has(payment.status) &&
+        isToday(payment.paidAt, now),
+    )
     .reduce((sum, payment) => sum + payment.amount, 0);
   const refunded = refunds
     .filter(

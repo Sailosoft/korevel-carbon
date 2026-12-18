@@ -23,12 +23,15 @@ import {
 import type { InventoryTab, MovementFilters, StockRow } from "../types";
 import { MovementsTable } from "./MovementsTable";
 import { MovementsToolbar } from "./MovementsToolbar";
+import { PurchasingPanel } from "./PurchasingPanel";
 import { RecipesPanel } from "./RecipesPanel";
 import { StockActionDialog } from "./StockActionDialog";
+import { StockCountsPanel } from "./StockCountsPanel";
 import { StockTable } from "./StockTable";
+import { SuppliersPanel } from "./SuppliersPanel";
 
 type ActionState = {
-  mode: "restock" | "adjust";
+  mode: "restock" | "adjust" | "wastage";
   item: Item;
 };
 
@@ -85,16 +88,18 @@ export function InventoryPage() {
 
   const handleRestock = (row: StockRow) => setAction({ mode: "restock", item: row.item });
   const handleAdjust = (row: StockRow) => setAction({ mode: "adjust", item: row.item });
+  const handleWastage = (row: StockRow) => setAction({ mode: "wastage", item: row.item });
 
   return (
     <Stack spacing={{ xs: 2, sm: 3 }}>
       <PageHeader
         title="Inventory"
-        subtitle="Physical stock, the append-only movement ledger, and the recipes each service consumes."
+        subtitle="Physical stock, movement ledger, recipes, purchasing, cycle counts and wastage."
       />
       <Tabs
         value={tab}
-        variant="fullWidth"
+        variant="scrollable"
+        scrollButtons="auto"
         onChange={(_event, value: InventoryTab) => setTab(value)}
         sx={{
           borderBottom: 1,
@@ -106,6 +111,9 @@ export function InventoryPage() {
         <Tab value="stock" label="Stock" />
         <Tab value="movements" label="Movements" />
         <Tab value="recipes" label="Recipes" />
+        <Tab value="purchasing" label="Purchasing" />
+        <Tab value="counts" label="Cycle counts" />
+        <Tab value="suppliers" label="Suppliers" />
       </Tabs>
 
       {tab === "stock" ? (
@@ -118,6 +126,7 @@ export function InventoryPage() {
             loading={stockRows === undefined}
             onRestock={handleRestock}
             onAdjust={handleAdjust}
+            onWastage={handleWastage}
           />
         </>
       ) : null}
@@ -144,6 +153,10 @@ export function InventoryPage() {
           itemsById={itemsById}
         />
       ) : null}
+
+      {tab === "purchasing" ? <PurchasingPanel stockRows={stockRows ?? []} /> : null}
+      {tab === "counts" ? <StockCountsPanel /> : null}
+      {tab === "suppliers" ? <SuppliersPanel /> : null}
 
       <StockActionDialog
         open={action !== null}
